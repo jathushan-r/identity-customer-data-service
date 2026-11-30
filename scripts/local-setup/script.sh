@@ -64,6 +64,9 @@ CDS_LISTEN_HOST="127.0.0.1"
 CDS_HOST="localhost"
 CDS_PORT="8900"
 CDS_LOG_LEVEL="DEBUG"
+# Not saved as run settings, so debug mode applies to one run only.
+DEBUG_ADDR=""
+DEBUG_SUSPEND="0"
 # Basic-auth credentials for the IS -> CDS sync endpoints; both sides must
 # match. The password is generated per work directory - see resolve_secrets.
 CDS_SYNC_USER="admin"
@@ -141,6 +144,10 @@ Options:
   --cds-host HOST              hostname the Console uses for CDS (default: localhost)
   --cds-port PORT              CDS HTTPS port (default: 8900)
   --cds-log-level LEVEL        CDS log level (default: DEBUG)
+  --debug PORT|HOST:PORT       run CDS under the Delve debugger listening there,
+                               for an IDE to attach to (a bare PORT binds to
+                               127.0.0.1); applies to this run only
+  --debug-suspend              with --debug, hold CDS until a debugger attaches
   --sync-user USER             IS<->CDS sync Basic-auth user (default: admin)
   --sync-pass PASS             IS<->CDS sync Basic-auth password (default: generated)
   --pg-image IMAGE             Postgres docker image (default: postgres:16)
@@ -259,6 +266,8 @@ while [ $# -gt 0 ]; do
     --cds-host) need_val "$@"; CDS_HOST="$2"; shift 2 ;;
     --cds-port) need_val "$@"; CDS_PORT="$2"; shift 2 ;;
     --cds-log-level) need_val "$@"; CDS_LOG_LEVEL="$2"; shift 2 ;;
+    --debug) need_val "$@"; DEBUG_ADDR="$2"; shift 2 ;;
+    --debug-suspend) DEBUG_SUSPEND="1"; shift ;;
     --sync-user) need_val "$@"; CDS_SYNC_USER="$2"; shift 2 ;;
     --sync-pass) need_val "$@"; CDS_SYNC_PASS="$2"; shift 2 ;;
     --pg-image) need_val "$@"; PG_IMAGE="$2"; shift 2 ;;
@@ -309,6 +318,29 @@ case "$DB" in
   sqlite|postgres) ;;
   *) die "--db must be sqlite or postgres (got '$DB')" ;;
 esac
+
+# A bare port binds to loopback: Delve has no authentication.
+DEBUG_LISTEN=""
+DEBUG_PORT=""
+DEBUG_HOST=""
+if [ -n "$DEBUG_ADDR" ]; then
+  case "$DEBUG_ADDR" in
+    *:*) DEBUG_HOST="${DEBUG_ADDR%:*}"; DEBUG_PORT="${DEBUG_ADDR##*:}" ;;
+    *)   DEBUG_HOST="127.0.0.1"; DEBUG_PORT="$DEBUG_ADDR" ;;
+  esac
+  case "$DEBUG_PORT" in
+    ""|*[!0-9]*) die "--debug takes PORT or HOST:PORT (got '$DEBUG_ADDR')" ;;
+  esac
+  [ "$DEBUG_PORT" -ge 1 ] && [ "$DEBUG_PORT" -le 65535 ] \
+    || die "--debug port must be between 1 and 65535 (got '$DEBUG_PORT')"
+  DEBUG_LISTEN="$DEBUG_HOST:$DEBUG_PORT"
+fi
+if [ "$DEBUG_SUSPEND" = "1" ] && [ -z "$DEBUG_ADDR" ]; then
+  die "--debug-suspend needs a debugger port: --debug PORT --debug-suspend"
+fi
+if [ -n "$DEBUG_ADDR" ] && [ "$SKIP_CDS" = "1" ]; then
+  die "--debug runs CDS under the debugger, so it cannot be combined with --skip-cds"
+fi
 
 IS_BASE="https://$IS_HOST:$IS_PORT"
 CDS_BASE="https://$CDS_HOST:$CDS_PORT"
@@ -498,6 +530,7 @@ preflight() {
   step "Preflight"
   require_bins curl jq unzip openssl git lsof
   [ "$SKIP_CDS" = "1" ] || require_bins go
+  [ -z "$DEBUG_LISTEN" ] || find_dlv >/dev/null
   if [ "$SKIP_IS" != "1" ]; then
     require_bins java keytool
     resolve_java
@@ -571,6 +604,28 @@ build_cds() {
   step "Building CDS"
   ( cd "$REPO_DIR" && go build -o "$BIN_DIR/cds" ./cmd/server ) || die "go build failed"
   ok "built $BIN_DIR/cds ($(cat "$REPO_DIR/version.txt" 2>/dev/null || echo unknown))"
+}
+
+# Also built on `start --debug`, so the debugger never runs stale code.
+build_cds_debug() {
+  step "Building CDS for the debugger"
+  ( cd "$REPO_DIR" && go build -gcflags="all=-N -l" -o "$BIN_DIR/cds-debug" ./cmd/server ) \
+    || die "go build (debug) failed"
+  ok "built $BIN_DIR/cds-debug"
+}
+
+find_dlv() {
+  local d
+  if [ -n "${CDD_DLV:-}" ]; then
+    [ -x "$CDD_DLV" ] || die "CDD_DLV is set to $CDD_DLV, which is not executable"
+    printf '%s' "$CDD_DLV"; return 0
+  fi
+  if command -v dlv >/dev/null 2>&1; then command -v dlv; return 0; fi
+  for d in "${GOBIN:-}" "$(go env GOPATH 2>/dev/null | cut -d: -f1)/bin" "$HOME/go/bin"; do
+    [ -n "$d" ] && [ -x "$d/dlv" ] && { printf '%s' "$d/dlv"; return 0; }
+  done
+  die "--debug needs Delve (dlv), which was not found on PATH, in GOBIN or GOPATH/bin.
+Install it: go install github.com/go-delve/delve/cmd/dlv@latest  (or set CDD_DLV)"
 }
 
 generate_cds_cert() {
@@ -1293,6 +1348,23 @@ start_cds() {
     stop_cds
   fi
   mkdir -p "$CDS_HOME/repository/database"
+
+  local -a launch=("$BIN_DIR/cds")
+  if [ -n "$DEBUG_LISTEN" ]; then
+    local dlv
+    dlv="$(find_dlv)"
+    [ -x "$BIN_DIR/cds-debug" ] || die "no debug build at $BIN_DIR/cds-debug"
+    ensure_port_free "$DEBUG_PORT" "CDS debugger"
+    launch=("$dlv" exec "$BIN_DIR/cds-debug" --headless "--listen=$DEBUG_LISTEN"
+            --api-version=2 --accept-multiclient)
+    [ "$DEBUG_SUSPEND" = "1" ] || launch+=(--continue)
+    case "$DEBUG_HOST" in
+      127.*|localhost|"[::1]") ;;
+      *) warn "the debugger listens on $DEBUG_LISTEN, reachable from other machines - Delve has no authentication" ;;
+    esac
+    info "debugger: Delve on $DEBUG_LISTEN"
+  fi
+
   # Run from the work directory: CDS globs <cwd>/config/*.env for environment
   # files, and nothing in the repository should be picked up.
   cd "$WORK_DIR"
@@ -1310,13 +1382,23 @@ start_cds() {
   AUTH_SERVER_ADMIN_PASSWORD="$CDS_SYNC_PASS" \
   PG_HOST="$PG_HOST" PG_PORT="$PG_PORT" PG_USER="$PG_USER" PG_DB="$PG_DB" \
   DB_PASSWORD="$PG_PASS" \
-    nohup "$BIN_DIR/cds" >>"$LOG_DIR/cds.log" 2>&1 </dev/null &
+    nohup "${launch[@]}" >>"$LOG_DIR/cds.log" 2>&1 </dev/null &
   echo $! > "$RUN_DIR/cds.pid"
   cd "$REPO_DIR"
   sleep 1
   is_running "$RUN_DIR/cds.pid" || die "CDS exited immediately. Tail:
 $(tail -20 "$LOG_DIR/cds.log")"
-  wait_http "$CDS_URL_LOCAL/cds/api/v1/health" 60 "CDS" \
+
+  local health_timeout=60
+  if [ -n "$DEBUG_LISTEN" ]; then
+    printf '%s\n' "$DEBUG_LISTEN" > "$RUN_DIR/cds.debug"
+    record_cds_child
+    if [ "$DEBUG_SUSPEND" = "1" ]; then
+      info "CDS is suspended: attach a debugger to $DEBUG_LISTEN and continue (dlv connect $DEBUG_LISTEN)"
+      health_timeout=600
+    fi
+  fi
+  wait_http "$CDS_URL_LOCAL/cds/api/v1/health" "$health_timeout" "CDS" \
     || die "CDS did not become healthy. Tail:
 $(tail -20 "$LOG_DIR/cds.log")"
   wait_http "$CDS_URL_LOCAL/cds/api/v1/ready" 60 "CDS database" \
@@ -1325,10 +1407,30 @@ $(tail -20 "$LOG_DIR/cds.log")"
   ok "CDS listening on $CDS_URL_LOCAL (pid $(read_pid "$RUN_DIR/cds.pid"))"
 }
 
+# Under --debug, cds.pid is Delve's; this records CDS itself so `down` can make sure it is gone.
+record_cds_child() {
+  local i pid=""
+  for i in 1 2 3 4 5; do
+    pid="$(pgrep -f "^$BIN_DIR/cds-debug" 2>/dev/null | head -1 || :)"
+    [ -n "$pid" ] && break
+    sleep 1
+  done
+  if [ -n "$pid" ]; then
+    echo "$pid" > "$RUN_DIR/cds-child.pid"
+  else
+    warn "could not find the CDS process under the debugger"
+  fi
+}
+
 stop_cds() {
   if is_running "$RUN_DIR/cds.pid"; then
-    local pid
+    local pid i
     pid="$(read_pid "$RUN_DIR/cds.pid")"
+    if [ -f "$RUN_DIR/cds.debug" ]; then
+      # SIGINT, not SIGTERM: Delve then stops its debuggee too.
+      kill -INT "$pid" 2>/dev/null || :
+      for i in 1 2 3 4 5; do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+    fi
     if stop_pid "$pid" "CDS" 20; then
       ok "CDS stopped"
     else
@@ -1337,7 +1439,11 @@ stop_cds() {
   else
     info "CDS is not running"
   fi
-  rm -f "$RUN_DIR/cds.pid"
+  if is_running "$RUN_DIR/cds-child.pid"; then
+    stop_pid "$(read_pid "$RUN_DIR/cds-child.pid")" "CDS (debuggee)" 20 \
+      || warn "the CDS debuggee is still running"
+  fi
+  rm -f "$RUN_DIR/cds.pid" "$RUN_DIR/cds-child.pid" "$RUN_DIR/cds.debug"
 }
 
 # --------------------------------------------------------------------------- #
@@ -1531,11 +1637,16 @@ print_summary() {
   else
     db_desc="PostgreSQL $PG_USER@$PG_HOST:$PG_PORT/$PG_DB"
   fi
+  local debug_line=""
+  if [ -n "$DEBUG_LISTEN" ] && [ "$SKIP_CDS" != "1" ]; then
+    debug_line="
+  CDS debugger     Delve on $DEBUG_LISTEN   (dlv connect $DEBUG_LISTEN, or an IDE remote attach)"
+  fi
   cat <<SUMMARY
 
   Console          $IS_BASE/console
   My Account       $IS_BASE/myaccount
-  CDS              $CDS_BASE   (listening on $CDS_URL_LOCAL)
+  CDS              $CDS_BASE   (listening on $CDS_URL_LOCAL)${debug_line}
   CDS database     $db_desc
 
   Logs             $LOG_DIR/cds.log
@@ -1556,6 +1667,7 @@ cmd_up() {
 
   if [ "$SKIP_CDS" != "1" ]; then
     build_cds
+    [ -z "$DEBUG_LISTEN" ] || build_cds_debug
     generate_cds_cert
     setup_database
   else
@@ -1645,6 +1757,11 @@ cmd_start() {
   # Idempotent: restarts the container and applies the schema only if the
   # database is empty, which it is when the container was removed.
   [ "$SKIP_CDS" = "1" ] || setup_database
+  if [ -n "$DEBUG_LISTEN" ]; then
+    require_bins go
+    find_dlv >/dev/null
+    build_cds_debug
+  fi
 
   [ "$SKIP_IS" = "1" ] || start_is
   [ "$SKIP_CDS" = "1" ] || start_cds
@@ -1703,6 +1820,9 @@ cmd_status() {
   if is_running "$RUN_DIR/cds.pid"; then
     code="$(curl -sk -o /dev/null -w '%{http_code}' --max-time 5 "$CDS_URL_LOCAL/cds/api/v1/ready" || echo 000)"
     info "CDS   running (pid $(read_pid "$RUN_DIR/cds.pid")), /ready -> $code"
+    if [ -f "$RUN_DIR/cds.debug" ]; then
+      info "      under the debugger: Delve on $(cat "$RUN_DIR/cds.debug")"
+    fi
   else
     info "CDS   not running"
   fi

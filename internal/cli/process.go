@@ -33,9 +33,20 @@ import (
 // this: one process to watch, its logs on stdout, and a signal to end it.
 func runStart(args []string) error {
 	flags := newFlagSet("start")
-	debug := flags.Bool("debug", false, "log at DEBUG level")
+	debug := flags.Bool("debug", false, "log at DEBUG level; --debug PORT or --debug HOST:PORT also\n"+
+		"runs CDD under the Delve debugger listening there (a bare PORT binds to 127.0.0.1)")
+	debugSuspend := flags.Bool("debug-suspend", false, "with --debug PORT, wait for a debugger to attach before running")
+	args, debugAddr := splitDebugArgs(args)
 	if err := parse(flags, args); err != nil {
 		return err
+	}
+	if os.Getenv(underDebuggerEnv) != "" {
+		debugAddr = ""
+	}
+	if *debugSuspend && debugAddr == "" {
+		fmt.Fprintln(os.Stderr, "--debug-suspend needs a debugger port: --debug PORT --debug-suspend")
+		flags.Usage()
+		return errUsage
 	}
 
 	cdsHome, err := home()
@@ -57,6 +68,10 @@ func runStart(args []string) error {
 		return fmt.Errorf("something is already listening on %s, so CDD cannot serve the sync endpoints there.\n"+
 			"Stop it, or change sync.addr in %s",
 			cfg.syncAddress(), configFile)
+	}
+
+	if debugAddr != "" {
+		return runUnderDebugger(cdsHome, debugAddr, *debugSuspend)
 	}
 
 	if *debug {

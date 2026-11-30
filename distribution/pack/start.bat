@@ -21,9 +21,14 @@ rem The Windows counterpart of start.sh: a thin entry point over `cdd start`,
 rem kept in bin\ beside it. It works from any directory. Options are passed
 rem through:
 rem
-rem   bin\start.bat            run CDD
-rem   bin\start.bat --debug    run CDD, logging at DEBUG level
+rem   bin\start.bat                    run CDD
+rem   bin\start.bat --debug            run CDD, logging at DEBUG level
+rem   bin\start.bat --debug 2345       the same, under the Delve debugger on
+rem                                    127.0.0.1:2345 for an IDE to attach to
+rem   bin\start.bat --debug 2345 --debug-suspend
+rem                                    the same, waiting for the debugger first
 rem
+rem Remote debugging needs Delve (dlv) installed: see the README.
 rem There is no background mode. Running CDD as a service is the job of a
 rem service wrapper, which runs this in the foreground too.
 

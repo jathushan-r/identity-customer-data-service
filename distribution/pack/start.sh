@@ -21,9 +21,14 @@
 # A thin entry point over `cdd start`, kept in bin/ beside it. It works from any
 # directory. Options are passed through:
 #
-#   bin/start.sh            run CDD
-#   bin/start.sh --debug    run CDD, logging at DEBUG level
+#   bin/start.sh                    run CDD
+#   bin/start.sh --debug            run CDD, logging at DEBUG level
+#   bin/start.sh --debug 2345       the same, under the Delve debugger on
+#                                   127.0.0.1:2345 for an IDE to attach to
+#   bin/start.sh --debug 2345 --debug-suspend
+#                                   the same, waiting for the debugger first
 #
+# Remote debugging needs Delve (dlv) installed: see the README.
 # There is no background mode. Running CDD as a service is the job of whatever
 # already runs services — a systemd unit, a container runtime, a process
 # supervisor — and each of those runs this in the foreground too.

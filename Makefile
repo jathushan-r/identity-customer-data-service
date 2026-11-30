@@ -62,6 +62,11 @@ clean:
 # $(BUILD_DIR)/$(BINARY_NAME) rather than unpacking a zip.
 build: _build
 
+# Copy the result over bin/$(PRODUCT_NAME) in a pack to debug with every variable visible.
+build-debug:
+	mkdir -p $(BUILD_DIR) && \
+	go build -gcflags="all=-N -l" -o $(BUILD_DIR)/$(PRODUCT_NAME) ./cmd/cdd
+
 LINT_BASE ?= origin/main
 
 lint: golangci-lint
@@ -223,6 +228,7 @@ help:
 	@echo "  all                        - Clean, build, and test the project."
 	@echo "  clean                      - Remove build artifacts."
 	@echo "  build                      - Compile the binary for the host platform."
+	@echo "  build-debug                - Compile the pack executable for a debugger (optimizations off)."
 	@echo "  dist                       - Build the release packs into $(DIST_DIR)."
 	@echo "  clean-dist                 - Remove the staged distributions and their zips."
 	@echo "  check-licenses             - Check that LICENSE.txt lists exactly the modules the packs link."
@@ -238,7 +244,7 @@ help:
 	@echo "  lint                       - Run golangci-lint."
 	@echo "  help                       - Show this help message."
 
-.PHONY: all clean build dist clean-dist check-licenses check-license-headers _dist_one _dist_metadata lint lint-all help integration-test integration-test-sqlite integration-test-mysql integration-test-mssql integration-test-oracle mq-integration-test unit-test unit-test-coverage
+.PHONY: all clean build build-debug dist clean-dist check-licenses check-license-headers _dist_one _dist_metadata lint lint-all help integration-test integration-test-sqlite integration-test-mysql integration-test-mssql integration-test-oracle mq-integration-test unit-test unit-test-coverage
 
 .PHONY: go_install_tool golangci-lint
 

@@ -115,8 +115,9 @@ endpoints refuse requests.
 ## Running CDD
 
 ```bash
-bin/start.sh            # or bin/cdd start
-bin/start.sh --debug    # logging at DEBUG
+bin/start.sh                # or bin/cdd start
+bin/start.sh --debug        # logging at DEBUG
+bin/start.sh --debug 2345   # logging at DEBUG, with a debugger on port 2345
 ```
 
 CDD runs in the foreground and logs to standard output. Ctrl+C stops it.
@@ -146,6 +147,66 @@ WantedBy=multi-user.target
 and its logs are then `journalctl -u cdd`. On macOS, a launchd job runs it the
 same way. On Windows, CDD does not register as a Windows service itself, so run
 `bin\cdd.exe start` under a service wrapper.
+
+### Remote debugging
+
+`--debug` followed by a port starts CDD under a debugger that an IDE can
+attach to, as `wso2server.sh -debug 5005` does for the Identity Server:
+
+```bash
+bin/start.sh --debug 2345                   # debugger on 127.0.0.1:2345
+bin/start.sh --debug 2345 --debug-suspend   # wait for the debugger before starting
+bin/start.sh --debug 0.0.0.0:2345           # reachable from other hosts - see below
+```
+
+2345 is Delve's usual port, and it leaves 5005 to the Identity Server when you
+debug both at once.
+
+A Go program has no built-in debug agent like the JVM's, so CDD runs under
+[Delve](https://github.com/go-delve/delve), which has to be installed on the
+host:
+
+```bash
+go install github.com/go-delve/delve/cmd/dlv@latest
+```
+
+`start` looks for `dlv` on `PATH`, then in `GOBIN` and `GOPATH/bin`. Set
+`CDD_DLV` to the path of a `dlv` elsewhere. On macOS, Delve uses the Xcode
+command line tools; if macOS refuses it, run `sudo DevToolsSecurity -enable`.
+
+CDD starts at once and an IDE can attach at any time; `--debug-suspend` holds it
+until one attaches and continues, for debugging startup itself. Detaching
+leaves CDD running. Ctrl+C stops CDD gracefully and Delve with it; while CDD is
+paused at a breakpoint, it takes effect once the debugger continues.
+
+Attach from VS Code, with the Go extension:
+
+```json
+{
+  "name": "Attach to CDD",
+  "type": "go",
+  "request": "attach",
+  "mode": "remote",
+  "host": "127.0.0.1",
+  "port": 2345
+}
+```
+
+From GoLand, use a **Go Remote** configuration with the same host and port; from
+a terminal, `dlv connect 127.0.0.1:2345`. Breakpoints are set in the source of
+the release CDD was built from. Add a `substitutePath` entry that maps the path
+the binary was built at, which `dlv connect` shows in a stack trace, to your
+checkout.
+
+Release packs are compiled with optimizations on, so some variables show as
+optimized away. `make build-debug` in a checkout builds `target/.build/cdd`
+with them off: copy it over `bin/cdd` to debug with every variable visible.
+
+> **Do not leave a debugger listening where others can reach it.** Delve has no
+> authentication: whoever connects can run any code as the CDD user. A bare
+> port listens on 127.0.0.1 only. To debug a remote host, keep it that way and
+> tunnel to it, `ssh -L 2345:127.0.0.1:2345 <host>`, rather than passing
+> `0.0.0.0:2345`. Never start a production deployment with `--debug <port>`.
 
 ## Certificates
 

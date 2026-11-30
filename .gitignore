@@ -38,7 +38,8 @@ config/repository/database/
 
 # IDE settings, swap files, and temporary artifacts
 .idea
-.vscode
+.vscode/*
+!.vscode/launch.json
 *.swp
 *.swo
 *~

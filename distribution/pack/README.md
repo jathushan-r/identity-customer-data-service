@@ -54,6 +54,18 @@ Extracting this pack is the installation; there is nothing to run first.
 The Console calls CDD as it is. An application of your own calls the CDD APIs
 with a JWT access token that carries `iam-cds` in its audience.
 
+## Debugging
+
+```
+bin/start.sh --debug          # log at DEBUG
+bin/start.sh --debug 2345     # also run under a debugger on 127.0.0.1:2345
+```
+
+A debugger port needs [Delve](https://github.com/go-delve/delve) (`dlv`) on the
+host. An IDE attaches to it as a remote Go debugger. Delve has no
+authentication, so keep it on loopback and never start production this way.
+See the installation guide for details.
+
 ## Before production
 
 - Replace the default certificate: its private key is in every Identity Server

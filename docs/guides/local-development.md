@@ -58,9 +58,29 @@ restarts CDD and leaves the Identity Server alone.
 
 ---
 
+## Debugging CDD
+
+`--debug PORT` runs CDD under [Delve](https://github.com/go-delve/delve) for an
+IDE to attach to:
+
+```bash
+./scripts/local-setup/script.sh start --debug 2345
+./scripts/local-setup/script.sh start --debug 2345 --debug-suspend   # wait for a debugger before starting
+```
+
+In VS Code, run the **Attach to CDD** configuration from `.vscode/launch.json`.
+In GoLand, use a **Go Remote** configuration on 127.0.0.1:2345.
+
+Install Delve with `go install github.com/go-delve/delve/cmd/dlv@latest`. The
+debugger listens on 127.0.0.1 only, and a later `start` without `--debug` runs
+CDD normally.
+
+---
+
 ## Requirements
 
-`java` 21, `maven`, `go` and `jq`. `docker` is needed for `--db postgres`.
+`java` 21, `maven`, `go` and `jq`. `docker` is needed for `--db postgres`, and
+`dlv` for `--debug`.
 `curl`, `git`, `unzip`, `openssl` and `lsof` are also used and ship with macOS
 and most Linux distributions; `keytool` comes with the JDK. Building the IS pack
 from source needs a few GB of free disk.
@@ -83,12 +103,14 @@ modified.
   src/identity-customer-data-service-extensions/
   is/wso2is-<version>/            the extracted pack, used as IS_HOME
   bin/cds                         the CDD binary
+  bin/cds-debug                   the same, built for the debugger by --debug
   cds-home/
     repository/conf/deployment.yaml     generated CDD configuration
     repository/database/cds.db          inbuilt database, with --db sqlite
     etc/certs/                          CDD key pair and the IS certificate
   logs/{cds,is,is-build}.log
   run/{cds,is}.pid
+  run/cds.debug, cds-child.pid    the debugger address and the CDD process, under --debug
   state.env                       client IDs, secrets and the settings of the
                                   last successful `up`
 ```
@@ -135,6 +157,7 @@ left its pack in `<work-dir>/src/product-is/modules/distribution/target/`.
 | CDD (HTTPS) | 8900 | `--cds-port` |
 | IS (HTTPS / HTTP) | 9443 / 9763 | `--is-offset N` |
 | PostgreSQL | 5432 | `--pg-port` |
+| CDD debugger | off | `--debug PORT` |
 
 `up` fails if a port is taken; `--force` kills whatever holds it. `--is-offset N`
 shifts both IS ports by `N`, so the server can run beside an existing one. A
