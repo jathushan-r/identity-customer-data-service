@@ -152,8 +152,8 @@ func (f *b2bFixture) syncTree(t *testing.T) {
 	status, body := f.callPrimary(t, f.primaryToken, http.MethodPost, "/organizations/sync", "")
 	require.Equal(t, http.StatusAccepted, status, string(body))
 	require.Eventually(t, func() bool {
-		current := f.treeSyncStatus(t)
-		return current.State == orgModel.TreeSyncSynced && current.FinishedAt != nil &&
+		current, ok := f.readTreeSyncStatus(t)
+		return ok && current.State == orgModel.TreeSyncSynced && current.FinishedAt != nil &&
 			(before == nil || current.FinishedAt.After(*before))
 	}, 10*time.Second, 20*time.Millisecond, "the tree sync did not end")
 }
@@ -166,6 +166,17 @@ func (f *b2bFixture) treeSyncStatus(t *testing.T) orgModel.TreeSyncStatus {
 	var syncStatus orgModel.TreeSyncStatus
 	require.NoError(t, json.Unmarshal(body, &syncStatus))
 	return syncStatus
+}
+
+// readTreeSyncStatus is treeSyncStatus without failing the test, for use inside Eventually.
+func (f *b2bFixture) readTreeSyncStatus(t *testing.T) (orgModel.TreeSyncStatus, bool) {
+	t.Helper()
+	var syncStatus orgModel.TreeSyncStatus
+	status, body := f.callPrimary(t, f.primaryToken, http.MethodGet, "/organizations/sync-status", "")
+	if status != http.StatusOK || json.Unmarshal(body, &syncStatus) != nil {
+		return syncStatus, false
+	}
+	return syncStatus, true
 }
 
 // token returns a JWT with every scope of the shipped configuration and the claims.
@@ -244,10 +255,11 @@ func (f *b2bFixture) waitForTreeSync(t *testing.T, state string) {
 	t.Helper()
 	var last orgModel.TreeSyncStatus
 	require.Eventually(t, func() bool {
-		status, body := f.callPrimary(t, f.primaryToken, http.MethodGet, "/organizations/sync-status", "")
-		if status != http.StatusOK || json.Unmarshal(body, &last) != nil {
+		current, ok := f.readTreeSyncStatus(t)
+		if !ok {
 			return false
 		}
+		last = current
 		return last.State == state
 	}, 10*time.Second, 20*time.Millisecond, "the tree sync did not reach %s; last status: %+v", state, last)
 }
