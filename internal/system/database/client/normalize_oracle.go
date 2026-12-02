@@ -21,6 +21,7 @@ package client
 import (
 	"strconv"
 	"strings"
+	"time"
 )
 
 // emptyStringColumns names the columns the other datasources hold an empty
@@ -73,11 +74,14 @@ func normalizeOracleValue(value interface{}, declaredType, column string) interf
 		return numberFromValue(value)
 	}
 
-	switch value.(type) {
+	// The driver returns every date and timestamp type as a time.Time, so text is never parsed as one.
+	switch typed := value.(type) {
 	case []byte:
 		return textFromValue(value)
+	case time.Time:
+		return typed.UTC()
 	default:
-		return timeFromValue(value)
+		return value
 	}
 }
 

@@ -237,6 +237,13 @@ func Test_normalizeOracleValue(t *testing.T) {
 		{"a UTC time is unchanged", moment, "TimeStampTZ_DTY", "CREATED_AT", moment},
 		{"a whole number read as text becomes an int64", "7", "NUMBER", "PRIORITY", int64(7)},
 		{"a fractional number read as text becomes a float64", "0.8500", "NUMBER", "MATCH_SCORE", 0.85},
+		{"ordinary text stays text", "u-42", "NCHAR", "USER_ID", "u-42"},
+		{"text in RFC 3339 form stays text", "2026-03-04T05:06:07.123456Z", "NCHAR", "VALUE",
+			"2026-03-04T05:06:07.123456Z"},
+		{"a date as text stays text", "2026-03-04", "NCHAR", "VALUE", "2026-03-04"},
+		{"a timestamp as text stays text", "2026-03-04 05:06:07", "NCHAR", "VALUE", "2026-03-04 05:06:07"},
+		{"a CLOB that looks like a time stays text", "2026-03-04T05:06:07Z", "OCIClobLocator", "PAYLOAD",
+			"2026-03-04T05:06:07Z"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
