@@ -16,7 +16,7 @@
 # under the License.
 
 #
-# Writes the release body that goes above GitHub's generated change list.
+# Writes the release body; a --changelog list goes after the installation steps.
 #
 # A release publishes a zip per platform, each with its checksums, and the
 # release metadata. Landing on that page, the questions are always the same:
@@ -53,6 +53,10 @@ PRODUCT="choreo-cdd"
 REPO="${CDD_REPO:-wso2/identity-customer-data-service}"
 
 [ -d "$DIST_DIR" ] || { echo "release-notes: $DIST_DIR not found" >&2; exit 1; }
+
+PACK_README="$(dirname "$0")/pack/README.md"
+IS_BLOCK="$(awk '/^ *```toml$/ { f = 1; next } f && /^ *```$/ { exit } f { sub(/^   /, ""); print }' "$PACK_README")"
+[ -n "$IS_BLOCK" ] || { echo "release-notes: no toml block in $PACK_README" >&2; exit 1; }
 
 # The checksum files are what an installation verifies against, so the digests
 # shown here are read from those rather than recomputed — if the two ever
@@ -140,11 +144,7 @@ xattr -dr com.apple.quarantine $PRODUCT-$PACK_VERSION
 Then switch CDD on in the Identity Server's \`deployment.toml\` and restart it:
 
 \`\`\`toml
-[customer_data_service]
-enable = true
-server_url = "https://localhost:8900"
-admin_username = "admin"
-admin_password = "<AUTH_SERVER_ADMIN_PASSWORD in secrets.env>"
+$IS_BLOCK
 \`\`\`
 
 See the [installation guide](https://github.com/$REPO/blob/$VERSION/docs/guides/on-prem-installation.md).
@@ -171,12 +171,12 @@ folder of the repository, and the API is described in
 MORE
 
 # --- License --------------------------------------------------------------- #
-cat <<'LICENCE'
+cat <<LICENCE
 
 ## License
 
 Licensed under the Apache License, Version 2.0. See
-[LICENSE](https://github.com/wso2/identity-customer-data-service/blob/main/LICENSE).
-The third-party inventory for the binaries in this release is in `LICENSE.txt`
+[LICENSE](https://github.com/$REPO/blob/$VERSION/LICENSE).
+The third-party inventory for the binaries in this release is in \`LICENSE.txt\`
 inside each pack.
 LICENCE
