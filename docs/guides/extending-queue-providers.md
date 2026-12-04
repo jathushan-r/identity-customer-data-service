@@ -26,7 +26,7 @@ Both interfaces require three methods:
 |---|---|
 | `Enqueue(…) error` | Publish a message to the broker. Returns `nil` on success or a descriptive error (queue full, serialization failure, broker unreachable, etc.). |
 | `Start(handler, …) error` | Subscribe to the queue and forward messages to `handler` in the background. Returns an error only if the initial subscription fails. The profile queue's `Start` also takes the number of workers: run up to that many handlers at the same time, and acknowledge a message only after its handler returns `nil`, so that a message whose handler returns an error is delivered again. |
-| `Close() error` | Graceful shutdown — flush in-flight items and release connections, channels, and goroutines. Must be safe to call more than once. |
+| `Close(ctx context.Context) error` | Graceful shutdown — flush in-flight items and release connections, channels, and goroutines. Must be safe to call more than once. Must return inside `ctx`: when the graceful close has not finished by then, end the connection by force. |
 
 Providers register themselves at startup via the factory's provider registry
 (see `internal/system/queue/factory.go`), following the same pattern as Go's
@@ -58,6 +58,8 @@ and `queue.SchemaSyncQueue`:
 package myprovider
 
 import (
+    "context"
+
     profileModel "github.com/wso2/identity-customer-data-service/internal/profile/model"
     schemaModel  "github.com/wso2/identity-customer-data-service/internal/profile_schema/model"
     "github.com/wso2/identity-customer-data-service/internal/system/config"
@@ -80,7 +82,7 @@ func (q *ProfileQueue) Start(handler func(profileModel.Profile) error, workers i
     return nil
 }
 
-func (q *ProfileQueue) Close() error {
+func (q *ProfileQueue) Close(ctx context.Context) error {
     // disconnect from your broker
     return nil
 }
@@ -99,7 +101,7 @@ func (q *SchemaSyncQueue) Start(handler func(schemaModel.ProfileSchemaSync)) err
     return nil
 }
 
-func (q *SchemaSyncQueue) Close() error {
+func (q *SchemaSyncQueue) Close(ctx context.Context) error {
     // disconnect from your broker
     return nil
 }
@@ -132,7 +134,7 @@ If your broker requires additional settings not covered by
 `ExternalBrokerConfig`, read them from environment variables inside your
 constructor.
 
-### 4. Activate the provider in `cmd/server/main.go`
+### 4. Activate the provider in `internal/system/server/server.go`
 
 The provider's `init()` only runs if the package is imported. Add a blank
 import alongside the existing ActiveMQ one:
@@ -195,9 +197,9 @@ pipeline (`.github/workflows/pr-builder.yml`).
 | Step | What to do |
 |---|---|
 | 1 | Create `internal/system/queue/myprovider/` |
-| 2 | Implement `ProfileUnificationQueue` and `SchemaSyncQueue` (including `Close()`) |
+| 2 | Implement `ProfileUnificationQueue` and `SchemaSyncQueue` (including `Close(ctx)`) |
 | 3 | Register via `init()` using `queue.Register*QueueProvider` |
-| 4 | Blank-import in `cmd/server/main.go` |
+| 4 | Blank-import in `internal/system/server/server.go` |
 | 5 | Set `message_queue.type` in `deployment.yaml` |
 | 6 | (Optional) Add integration tests |
 

@@ -40,7 +40,9 @@ GET /identity-resolution/review-tasks?profile_id=<profile ID>
 ```
 
 Scope `identity_resolution:view`. Only pending tasks are listed, `page_size`
-at a time (default 5, at most 200). Each task names the two profiles —
+at a time (default 5, at most 200), newest first. With `profile_id`, the list
+holds the tasks that name that profile as `incoming_profile_id`, highest
+similarity first. Each task names the two profiles —
 `incoming_profile_id` and `candidate_profile_id` — and carries:
 
 - `score_breakdown`: what each rule scored for the pair.

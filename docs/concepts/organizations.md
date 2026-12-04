@@ -33,7 +33,7 @@ CDD keeps its own copy of the tree, built from the Identity Server:
 |---|---|
 | `POST /organizations/sync` | Copies the whole tree. Only the primary organization can start it; it runs in the background |
 | `GET /organizations/sync-status` | `NOT_SYNCED`, `SYNCING`, `SYNCED` or `FAILED`, with when the last sync started and finished |
-| `POST /organizations/event-sync` | The Identity Server reports `ORG_CREATED`, `ORG_UPDATED` and `ORG_DELETED` as they happen. Events that arrive before the first sync are ignored |
+| `POST /organizations/event-sync` | The Identity Server reports `ORG_CREATED`, `ORG_UPDATED` and `ORG_DELETED` as they happen. Events that arrive before the first sync are ignored. CDD serves this endpoint only on the sync port |
 
 Run the first sync once, after enabling CDD for the primary organization. The
 events keep the tree current from then on. The access policy is refused until
@@ -142,6 +142,27 @@ rule list with the origin `SHARED`, beside its own resources (origin `OWNED`).
 Sharing passes on definitions only. Profiles are unified within one
 organization: a profile in one sub-organization is never matched against, or
 merged with, a profile in another.
+
+---
+
+## What a sub-organization cannot change
+
+A sub-organization is read-only for the configuration of its primary
+organization. A request to change the profile schema, the unification rules,
+the consent categories, the sharing policies or the configuration of a
+sub-organization is rejected. Make the
+change in the primary organization. Profiles are the exception: a
+sub-organization reads and writes its own profiles.
+
+### Consent in a sub-organization
+
+A sub-organization has no consent categories of its own, and it cannot create
+any. For [consent filtering](consent.md#consent-scoped-profile-fetch), the
+mandatory `Identity Data` category is the one of the organization that holds
+the identity attributes, which is the primary organization with the Identity
+Server. A `consentCategoryId` that the sub-organization does not define is
+ignored, so a caller that is not in `system_applications` gets the identity
+attributes of the profile.
 
 ---
 

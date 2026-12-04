@@ -16,9 +16,9 @@
 
 openapi: 3.0.0
 info:
-  title: Custodian API
+  title: Customer Data Directory API
   description: |-
-    This document defines the **Customer Data Service REST API (v1)**.
+    This document defines the **Customer Data Directory (CDD) REST API (v1)**.
     It enables organization administrators and applications to:
     - Create, retrieve, update, delete and link customer profiles, and read or update their consents.
     - Define the profile schema: the identity attributes, traits and application data a profile can hold.
@@ -260,7 +260,7 @@ paths:
         '200':
           description: |
             The event was processed. `AUTHENTICATION_SUCCESS`, `SESSION_TERMINATE`,
-            `SESSION_EXPIRE` and an event that CDS ignores return `{"status": "updated"}`. The profile events (`POST_ADD_USER`,
+            `SESSION_EXPIRE` and an event that CDD ignores return `{"status": "updated"}`. The profile events (`POST_ADD_USER`,
             `POST_DELETE_USER_WITH_ID` and the two claim events) return an empty body.
           content:
             application/json:
@@ -272,7 +272,7 @@ paths:
                     example: updated
         '400':
           description: |
-            Bad Request. The body is invalid, `orgHandle` is missing, or CDS is not enabled for
+            Bad Request. The body is invalid, `orgHandle` is missing, or CDD is not enabled for
             the organization.
           content:
             application/json:
@@ -295,7 +295,7 @@ paths:
         identity attributes of a profile linked to a user, and unification merges the anonymous
         profile into the permanent one.
 
-        When the user has no permanent profile, CDS reads the user from the identity provider. If the
+        When the user has no permanent profile, CDD reads the user from the identity provider. If the
         identity provider has the user, the anonymous profile becomes the permanent profile of the
         user, with the user's attributes from the identity provider over its own. If it has no such
         user, the link is rejected with `CDS-11019`. If the user cannot be read from the identity
@@ -320,7 +320,7 @@ paths:
                 $ref: '#/components/schemas/ProfileLinkResponse'
         '400':
           description: |
-            Bad Request. The body is invalid, `profile_id` or `user_id` is missing, or CDS is not
+            Bad Request. The body is invalid, `profile_id` or `user_id` is missing, or CDD is not
             enabled for the organization.
           content:
             application/json:
@@ -522,7 +522,7 @@ paths:
         '400':
           description: |
             Bad Request. The body is not a valid array of consent records (this response can have
-            a plain text body), or CDS is not enabled for the organization.
+            a plain text body), or CDD is not enabled for the organization.
           content:
             application/json:
               schema:
@@ -593,7 +593,7 @@ paths:
                 message: Profile schema sync request accepted for processing.
         '400':
           description: |
-            Bad Request. The body is invalid, `orgHandle` is missing, CDS is not enabled for the
+            Bad Request. The body is invalid, `orgHandle` is missing, CDD is not enabled for the
             organization, or the organization inherits its identity attributes.
           content:
             application/json:
@@ -820,7 +820,7 @@ paths:
         '400':
           description: |
             Bad Request. The body is not valid, has a field that cannot be updated or a value of
-            the wrong type, the scope is `identity_attributes` or not a valid scope, or CDS is not
+            the wrong type, the scope is `identity_attributes` or not a valid scope, or CDD is not
             enabled.
           content:
             application/json:
@@ -1523,9 +1523,9 @@ paths:
   /config/sync:
     post:
       tags: [Admin Config]
-      summary: Receive the CDS enable setting of the organization from the identity provider
+      summary: Receive the CDD enable setting of the organization from the identity provider
       description: >-
-        The identity provider sends the CDS enable setting of a root organization when the setting
+        The identity provider sends the CDD enable setting of a root organization when the setting
         changes. Only the identity provider calls this endpoint, with the admin credentials. Only
         cds_enabled can be sent, and the other settings do not change.
       operationId: syncAdminConfig
@@ -1940,8 +1940,8 @@ paths:
       tags: [Service credentials]
       summary: Receive the service credentials of the organization from the identity provider
       description: >-
-        The identity provider sends the client credentials CDS calls it with for this organization.
-        Only the identity provider calls this endpoint. CDS asks the adapter of the identity provider
+        The identity provider sends the client credentials CDD calls it with for this organization.
+        Only the identity provider calls this endpoint. CDD asks the adapter of the identity provider
         to verify the credentials (WSO2 IS: a token request at the token endpoint of the
         organization), and stores them only when they are accepted. The client secret is encrypted at
         rest and never returned. A later event replaces the stored credentials. Only a primary
@@ -1961,7 +1961,7 @@ paths:
         '400':
           description: >-
             The body is not valid (CDS-10001), the identity provider refused the client (CDS-16003),
-            the path is a child organization path (CDS-17007), or CDS keeps the configured client for
+            the path is a child organization path (CDS-17007), or CDD keeps the configured client for
             every organization (CDS-16004). The identity provider reads CDS-16004 as "send no
             credentials".
           content:
@@ -1972,7 +1972,7 @@ paths:
                 code: CDS-16004
                 message: Service credentials are not accepted.
                 description: >-
-                  CDS has no encryption key to store the credentials with. Set
+                  CDD has no encryption key to store the credentials with. Set
                   idp.service_credentials.encryption_key in deployment.yaml.
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -2021,7 +2021,7 @@ components:
   responses:
     InvalidRequestAnyFormat:
       description: |
-        Bad Request. Invalid request, or CDS is not enabled for the organization. The body is an
+        Bad Request. Invalid request, or CDD is not enabled for the organization. The body is an
         `Error` or a `LegacyError`, depending on which check refused the request.
       content:
         application/json:
@@ -2041,7 +2041,7 @@ components:
             $ref: '#/components/schemas/Error'
     BadRequest:
       description: |
-        Bad Request. Invalid request, CDS is not enabled for the organization, or, on the
+        Bad Request. Invalid request, CDD is not enabled for the organization, or, on the
         organization endpoints, a child organization called an endpoint that only a primary
         organization can use.
       content:
@@ -2152,7 +2152,7 @@ components:
             every rule, so a rule in the breakdown can score higher than this. It is not
             lowered when another rule disagrees: that decides whether profiles merge
             unattended, not how alike they are.
-          example: 0.9429
+          example: 0.9
         score_breakdown:
           type: object
           description: Each rule that had something to compare, and what it scored.
@@ -2160,8 +2160,8 @@ components:
             type: number
             format: double
           example:
-            name: 0.9429
-            city: 1.0
+            identity_attributes.name: 0.9
+            traits.city: 1.0
 
     ProfileResponse:
       type: object
@@ -2285,7 +2285,7 @@ components:
         event:
           type: string
           description: |
-            Identity server event name. The events that CDS acts on are `POST_ADD_USER`,
+            Identity server event name. The events that CDD acts on are `POST_ADD_USER`,
             `POST_DELETE_USER_WITH_ID`, `POST_SET_USER_CLAIM_VALUE_WITH_ID`,
             `POST_SET_USER_CLAIM_VALUES_WITH_ID`, `AUTHENTICATION_SUCCESS`, `SESSION_TERMINATE`
             and `SESSION_EXPIRE`. `AUTHENTICATION_SUCCESS` needs `userId` and attaches the user to
@@ -2807,7 +2807,7 @@ components:
 
     AdminConfigSync:
       type: object
-      description: The CDS enable setting that the identity provider sends. Other fields are rejected.
+      description: The CDD enable setting that the identity provider sends. Other fields are rejected.
       required: [cds_enabled]
       additionalProperties: false
       properties:
@@ -3172,7 +3172,7 @@ components:
         org_id:
           type: string
           description: >-
-            The ID of the organization of the path, in the identity provider. CDS keys the credentials by it. It has
+            The ID of the organization of the path, in the identity provider. CDD keys the credentials by it. It has
             to be the ID that the identity provider reports for the client.
         client_id:
           type: string

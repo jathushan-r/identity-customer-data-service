@@ -7,9 +7,11 @@ CDD receives lifecycle events from Identity Server (IS) via a webhook-style HTTP
 ## Endpoint
 
 ```
-POST /cds/api/profiles/sync
+POST /t/{org}/cds/api/v1/profiles/sync
 Authorization: Basic <admin credentials>
 ```
+
+With a `sync.addr`, as in the pack, CDD serves this endpoint on the sync port (`8901`) only, and answers `404` on the public port (`8900`). See [Installing CDD on-premises](on-prem-installation.md#switching-cdd-on-in-the-identity-server).
 
 All events use the same endpoint. The `event` field in the request body determines how CDD handles the payload.
 
@@ -87,8 +89,7 @@ permanent profile, CDD reads the user from IS:
 
 If IS cannot return the user, or the user belongs to a sub organization (CDD cannot read users there
 yet), CDD logs a warning and creates no permanent profile, so it never holds a profile with part of
-the attributes of a user. The next sign-in or claim update tries again. A link gets `CDS-11019` (404)
-when IS has no such user, and a 500 (`CDS-15117` in the log) when CDD cannot read the user. Each fetch adds IS
+the attributes of a user. The next sign-in or claim update tries again. Each fetch adds IS
 calls before IS gets the reply of CDD, or the application gets the reply of the link.
 
 ---
@@ -122,7 +123,7 @@ Fired when a user logs out, or when a session of the user is terminated.
 3. Verifies the cookie belongs to the profile (or one of its merged children)
 4. Deactivates the cookie (`is_active = false`)
 
-The cookie cleanup worker removes deactivated cookie records in batches after 24 hours.
+The cookie cleanup worker removes deactivated cookie records in batches. It runs every 24 hours by default (`cleanup.cookie.interval`).
 
 ---
 
@@ -145,7 +146,7 @@ linked to the user at the user's next sign-in from that browser.
 Fired when a user is deleted from IS.
 
 1. Looks up the profile by `userId`
-2. Soft-deletes the profile (`delete_profile = true`, `list_profile = false`)
+2. Deletes the profile, and its merged child profiles with it
 
 ---
 

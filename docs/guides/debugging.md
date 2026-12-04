@@ -9,13 +9,14 @@ and variables then work.
 |---|---|
 | 2345 | Delve, on `127.0.0.1` only, when started with `--debug 2345`. The debugger attaches here. |
 | 8900 | CDD |
+| 8901 | CDD, the sync endpoints that only the Identity Server calls |
 | 9443 | Identity Server and the Console |
 
 ## Prerequisites
 
 - Go. The first start in this mode uses it to set up Delve; see below.
 - The CDD source at the version of the pack, so that the lines match:
-  `git checkout v<version>`, for example `v1.0.0-beta`.
+  `git checkout v<version>`, for example `v1.0.0-RC1`.
 - VS Code with the Go extension (`golang.go`), or GoLand.
 - macOS: the Xcode Command Line Tools. If macOS asks for your password when Delve starts,
   `sudo DevToolsSecurity -enable` stops the prompt.

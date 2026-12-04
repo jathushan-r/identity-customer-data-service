@@ -13,7 +13,7 @@ Lightweight, extensible Customer Data Server built to power personalized experie
 ---
 ### 🛠️ Configuration Steps
 
-1. Register an M2M Application
+1. Register an M2M Application (only when you do not use service credentials; see the note after step 3)
     - Go to Identity Server Console.
     - Create a Machine-to-Machine application.
     - Under **Api Resources** section:
@@ -23,26 +23,29 @@ Lightweight, extensible Customer Data Server built to power personalized experie
         - Select JWT as Access Token type.
         - Add "iam-cds" to the Audience.
 
-2. Create an Admin user
-    - Go to Identity Server Console .
-    - Navigate to User Management section --> Users.
-    - Create the user. Copy username and password
-    - Navigate to Console Settings
-        - Add administrator
+2. Choose the synchronization credentials
+    - These are a user name and a password that the Identity Server presents on the
+      CDD synchronization endpoints. They are not an Identity Server user.
+    - Set the same pair as `admin_username` and `admin_password` in the
+      `[customer_data_service]` block of the Identity Server's `deployment.toml`, and as
+      `auth_server.admin_username` and `AUTH_SERVER_ADMIN_PASSWORD` in CDD. The two
+      passwords have to match.
 
-3. Create the Environment File
-    - Create a **dev.env** file under conf/repository/config/:
-        - paste the Client secret copied
+3. Create the secrets file
+    - In an installed pack, fill in `repository/conf/secrets.env`:
       ```bash
-         ENV=dev
-         LOG_LEVEL=DEBUG
-         AUTH_SERVER_CLIENT_SECRET=<your_client_secret>
+         SERVICE_CREDENTIALS_ENCRYPTION_KEY=<output of openssl rand -base64 32>
          AUTH_SERVER_ADMIN_PASSWORD=<your_admin_password>
       ```
+    - When you run CDD from the repository root with `go run ./cmd/server -cdsHome config`, put
+      the same variables in `config/dev.env` (any `config/*.env` file is read), together with
+      `ENV=dev` and `LOG_LEVEL=DEBUG`.
    > A single application serves a single tenant, because an Identity Server OAuth
    > client can only authenticate at the token endpoint of the tenant it belongs to.
-   > To have the Identity Server create one per organization instead, as each enables
-   > CDD, see [Service Credentials](docs/guides/service-credentials.md).
+   > The shipped configuration does not use one. To use the application of step 1, set
+   > `client_id` and `client_secret` under `auth_server` in `deployment.yaml`, and keep the
+   > secret in `secrets.env`. To have the Identity Server create one per organization
+   > instead, as each enables CDD, see [Service Credentials](docs/guides/service-credentials.md).
 
 4. Create Application that you want to use to access these APIs from
     - Register applications you want to integrate with the CDD.
@@ -59,6 +62,7 @@ Lightweight, extensible Customer Data Server built to power personalized experie
         - profile:update: "internal_cds_profile_update"
         - profile:view: "internal_cds_profile_view"
         - profile:delete: "internal_cds_profile_delete"
+        - profile:link: "internal_cds_profile_link"
 
         - profile_consent:view: "internal_cds_profile_consent_view"
         - profile_consent:update: "internal_cds_profile_consent_update"
@@ -78,20 +82,22 @@ Lightweight, extensible Customer Data Server built to power personalized experie
         - consent_category:update: "internal_cds_consent_category_update"
         - consent_category:delete: "internal_cds_consent_category_delete"
 
+        - identity_resolution:view: "internal_cds_identity_resolution_view"
+        - identity_resolution:update: "internal_cds_identity_resolution_update"
+
 🎯 Include only the scopes you need in your token request.
 
 ```bash
-`curl --location 'https://localhost:9443/oauth2/token' \
+curl --location 'https://localhost:9443/oauth2/token' \
 --header 'Authorization: Basic <Base64Encoded(CLIENT_ID:CLIENT_SECRET)>' \
 --header 'Content-Type: application/x-www-form-urlencoded' \
 --data-urlencode 'grant_type=client_credentials' \
---data-urlencode 'scope=internal_cds_profile_update internal_cds_profile_delete internal_cds_profile_view internal_cds_profile_create '`
+--data-urlencode 'scope=internal_cds_profile_update internal_cds_profile_delete internal_cds_profile_view internal_cds_profile_create'
 ```
 
-6. Use the token obtained from token request call in Authorization header when calling CDM APIs.
+6. Use the token obtained from token request call in Authorization header when calling CDD APIs.
 
-`Authorization: Bearer <access_token>
-`
+`Authorization: Bearer <access_token>`
 
 ---
 
@@ -108,7 +114,7 @@ docker run -d -p 61613:61613 --name activemq \
   rmohr/activemq
 ```
 
-Set `BROKER_PASSWORD` in your `dev.env` and update `deployment.yaml`:
+Set `BROKER_PASSWORD` in your `secrets.env` and update `deployment.yaml`:
 
 ```yaml
 message_queue:
@@ -146,8 +152,9 @@ datasource:
   type: "sqlite"
 ```
 
-Leaving `datasource.type` out selects the inbuilt database as well. The shipped
-`deployment.yaml` sets `postgres` explicitly, so edit it to switch.
+Leaving `datasource.type` out selects the inbuilt database as well. The pack ships
+`deployment.yaml` with `sqlite`, and the file in the repository sets `postgres`, so
+check `datasource.type` when you switch.
 
 The database lives at `repository/database/cds.db`, relative to the CDD home
 directory. Set `datasource.sqlite.path` to put it elsewhere.
@@ -180,7 +187,7 @@ Apply the schema:
 docker exec -i postgres psql -U cdsuser -d cdsdb < dbscripts/postgres.sql
 ```
 
-Set `DB_PASSWORD=cdspwd` in your `dev.env`, and point the datasource at it:
+Set `DB_PASSWORD=cdspwd` in your `secrets.env`, and point the datasource at it:
 
 ```yaml
 datasource:

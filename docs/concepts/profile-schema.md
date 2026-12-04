@@ -14,7 +14,7 @@ Profile attributes are organised into three scopes:
 | `traits` | Behavioural or preference data managed by the application (e.g. language, segments) |
 | `application_data` | Per-application attributes, namespaced by application identifier |
 
-Attribute names must be prefixed with their scope, e.g. `identity_attributes.email`, `traits.preferred_language`, `application_data.score`.
+Attribute names must be prefixed with their scope, e.g. `identity_attributes.email`, `traits.preferred_language`, `application_data.score`. A name has at most 255 characters and at most 4 levels below the scope. An `application_data` attribute needs an `application_identifier`.
 
 ---
 
@@ -24,12 +24,12 @@ Attribute names must be prefixed with their scope, e.g. `identity_attributes.ema
 |---|---|---|
 | `attribute_id` | auto | System-generated UUID |
 | `attribute_name` | yes | Dot-notation path including scope prefix |
-| `display_name` | no | Human-readable label |
+| `display_name` | no | Human-readable label. At most 50 characters. Letters, digits, periods, dashes, underscores, plus signs and spaces only. |
 | `value_type` | yes | One of the supported data types (see below) |
 | `merge_strategy` | yes | How to resolve the value when two profiles are merged |
-| `mutability` | yes | Read/write behaviour (see below) |
+| `mutability` | yes on `PUT`, defaults to `readWrite` when you add an attribute | Read/write behaviour (see below) |
 | `multi_valued` | no | If `true`, the attribute holds an array of the declared type |
-| `canonical_values` | no | Enumerated allowed values (for string attributes) |
+| `canonical_values` | no | Enumerated allowed values. A write with a value outside the list is rejected. |
 | `sub_attributes` | no | Child attributes when `value_type` is `complex` |
 | `application_identifier` | no | Scopes the attribute to a specific application (for `application_data`) |
 
@@ -40,12 +40,12 @@ Attribute names must be prefixed with their scope, e.g. `identity_attributes.ema
 | Type | Description |
 |---|---|
 | `string` | Plain text |
-| `integer` | Whole number |
+| `integer` | Whole number between -9007199254740991 and 9007199254740991 (2^53 - 1) |
 | `decimal` | Floating-point number |
 | `boolean` | `true` / `false` |
-| `date` | Calendar date |
-| `date_time` | Date and time |
-| `epoch` | Unix timestamp (milliseconds) |
+| `date` | Calendar date, sent as a string. CDD does not check the format. |
+| `date_time` | Date and time, sent as a string. CDD does not check the format. |
+| `epoch` | Unix timestamp, sent as a string |
 | `complex` | Nested object — define child fields in `sub_attributes` |
 
 ---
@@ -70,8 +70,8 @@ When two profiles are unified, the merge strategy for each attribute determines 
 
 | Strategy | Behaviour |
 |---|---|
-| `overwrite` | The incoming profile's value replaces the existing one |
-| `combine` | Both values are combined into an array (requires `multi_valued: true`) |
+| `overwrite` | The incoming profile's value replaces the existing one. An empty incoming value keeps the existing one. |
+| `combine` | On a `multi_valued` attribute, both values are combined into an array without duplicates. On an object attribute that is not multi-valued, the two objects are merged. |
 
 ---
 

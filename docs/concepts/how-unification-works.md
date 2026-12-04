@@ -110,10 +110,12 @@ otherwise              → type-specific algorithm
 
 `mode` comes from the rule, which is what lets the same comparator be exact for one rule and tolerant for another in the same evaluation.
 
+`DATE`, `UNIQUE_ID` and `PHONE` are the exceptions to the `STRICT` stop. Their comparators always normalise first, so a `deterministic` rule on `DATE` still treats `2026-01-02` and `Jan 2, 2026` as equal, and a `deterministic` rule on `PHONE` compares digits only.
+
 | Type | Normalisation | Fuzzy algorithm |
 |---|---|---|
-| `EMAIL` | lowercase, trim | split at `@`; Levenshtein on the local part, Jaro-Winkler on the domain; score is the **lower of the two** |
-| `NAME` | lowercase, strip punctuation, **sort tokens** | Jaro-Winkler; if Double Metaphone codes match exactly, floor at 0.9 |
+| `EMAIL` | lowercase, trim, drop a `+tag` from the local part, drop a trailing dot from the domain, and drop dots from the local part for `gmail.com` and `googlemail.com` | split at `@`; Levenshtein on the local part, Jaro-Winkler on the domain; score is the **lower of the two** |
+| `NAME` | lowercase, strip punctuation, **sort tokens** | Jaro-Winkler on each name part, lowest part score wins; if Double Metaphone codes of a part match exactly, floor at 0.9 |
 | `PHONE` | digits only | same subscriber → 1.0, otherwise 0 |
 | `LOCATION` | lowercase, trim | expand street abbreviations, then Jaccard over tokens |
 | `FUZZY_STRING` | lowercase, trim | Jaro-Winkler |
@@ -121,9 +123,9 @@ otherwise              → type-specific algorithm
 | `UNIQUE_ID` | lowercase, trim | none — equal or 0 |
 | `PRIMITIVE_EXACT` | none | none — raw equality or 0 |
 
-Email takes the *minimum* of its two halves rather than the average: a perfect local part against a stranger's domain is not a near-match, so the weaker half governs. `NAME` sorts tokens first, so `John Smith` and `Smith John` are identical.
+Email takes the *minimum* of its two halves rather than the average: a perfect local part against a stranger's domain is not a near-match, so the weaker half governs. `NAME` sorts tokens first, so `John Smith` and `Smith John` are identical. When both names have the same number of parts, each pair of parts is compared and the weakest part sets the score, so a matching surname cannot carry a different given name: `Ivan Petrov` against `Ivana Petrov` scores 0.96, and `Jonathan Smith` against `Jonathon Smyth` scores 0.9. When exactly one part differs but still starts with the same letter, in a name of two or more parts, such as `Dmitri Ivanov` and `Dima Ivanov`, the score is held at 0.75 so the pair reaches review instead of dropping out. Names with a different number of parts are compared as whole strings.
 
-`PHONE` has no partial score: two numbers either name the same subscriber or they do not. Each number is read every way it can be written — with or without its country calling code, with a national trunk `0`, with `00` for `+` — and the two match when they share a national number and their countries do not contradict each other. So `+94 77 123 4567` and `077 123 4567` score 1.0, while `+94 77 123 4567` and `+94 70 123 4567` score 0 despite sharing their last seven digits. A phone rule never produces a borderline score, so a review task on a phone match comes from another rule objecting or from the number being shared too widely — never from two numbers merely looking alike. The 7-digit suffix is still a blocking key: it is a reasonable way to gather candidates, just not to decide between them.
+`PHONE` has no partial score: two numbers either name the same subscriber or they do not. Each number is read every way it can be written — with or without its country calling code, with a national trunk `0`, with `00` for `+` — and the two match when they share a national number and their countries do not contradict each other. So on a `fuzzy` rule `+94 77 123 4567` and `077 123 4567` score 1.0, while `+94 77 123 4567` and `+94 70 123 4567` score 0 despite sharing their last seven digits. A `deterministic` rule compares digits only, so it scores the first pair 0. A phone rule never produces a borderline score, so a review task on a phone match comes from another rule objecting or from the number being shared too widely — never from two numbers merely looking alike. The 7-digit suffix is still a blocking key: it is a reasonable way to gather candidates, just not to decide between them.
 
 A multi-valued attribute takes the best pair — every input value against every candidate value, highest wins. One matching email out of three is a match on that rule.
 
@@ -163,10 +165,10 @@ The score is **not an average**. Averaging made every rule's weight depend on ho
 |---|---|---|
 | 1 | **Evaluate** | Score every rule in its own mode. `UNKNOWN` rules take no further part. |
 | 2 | **Primary signal** | Walk rules in priority order; the first that `AGREE`s is the primary. Its score is the result — lower-priority rules cannot dilute it. |
-| 3 | **Decisive short-circuit** | A `UNIQUE_ID` agreeing exactly returns 1.0 immediately. So does *any* deterministic rule agreeing — at any priority — when the org's `deterministic_match_decisive` is on, which is the default. Steps 4–6 then never run. |
+| 3 | **Decisive short-circuit** | A `UNIQUE_ID` that is the primary signal and agrees exactly returns 1.0 immediately. So does *any* deterministic rule agreeing — at any priority — when the org's `deterministic_match_decisive` is on, which is the default. Steps 4–6 then never run. |
 | 4 | **Discriminating veto** | Any `mismatch_strength: HIGH` rule that `DISAGREE`s caps the score just below auto-merge. |
 | 5 | **Conflicting evidence** | If most other applicable rules `DISAGREE`, cap below auto-merge. |
-| 6 | **Lone-agreement gate** | A single agreeing rule may auto-merge only if it is `match_strength: HIGH`, or the top-priority rule whose evidence is not `LOW`, **and** the matched value is not already shared by ≥ `RarityCommonMinProfiles` profiles in the org. A sole configured rule is always top-priority, so priority alone cannot promote `LOW` evidence — otherwise an org whose only rule is a tolerant name match would merge *Ivan Petrov* into *Ivana Petrov* unattended. |
+| 6 | **Lone-agreement gate** | A single agreeing rule may auto-merge only if it is `match_strength: HIGH`, or the top-priority rule whose evidence is not `LOW`, **and** the matched value is not already shared by ≥ `RarityCommonMinProfiles` (50) profiles in the org. A sole configured rule is always top-priority, so priority alone cannot promote `LOW` evidence — otherwise an org whose only rule is a tolerant name match would merge *Ivan Petrov* into *Ivana Petrov* unattended. |
 
 Caps only ever downgrade `AUTO_MERGE` to `MANUAL_REVIEW`. They never suppress a match to `UNIQUE` — the primary signal still stands. If no rule agrees, the highest applicable score is returned, which is below the review threshold by construction.
 
@@ -363,7 +365,7 @@ The same as both temporary, except that no new master is created: when neither p
 
 After the master/child relationship is resolved, `MergeProfiles` is called. It walks each schema attribute for the org and applies the attribute's `merge_strategy`.
 
-Identity attributes are the exception when only one of the profiles is permanent. The identity provider is the source of truth for them, so the merged profile keeps every value the permanent profile has, whatever the strategy, and the temporary profile only fills the attributes the permanent one has no value for. When an anonymous profile is linked to a user who already has a profile, at login or through `/profiles/link`, the same applies: before the link, it drops the identity attributes the user's profile has a value for. When the user has no permanent profile, `/profiles/link` reads the user from the identity provider and makes the anonymous profile the permanent one with the user's attributes, so there is nothing to merge. It rejects a `user_id` that the identity provider does not have with `CDS-11019`.
+Identity attributes are the exception when only one of the profiles is permanent. The identity provider is the source of truth for them, so the merged profile keeps every value the permanent profile has, whatever the strategy, and the temporary profile only fills the attributes the permanent one has no value for. When an anonymous profile is linked to a user who already has a profile, at login or through `/profiles/link`, the same applies: before the link, it drops the identity attributes the user's profile has a value for. When the user has no permanent profile, `/profiles/link` reads the user from the identity provider and makes the anonymous profile the permanent one with the user's attributes, so there is nothing to merge.
 
 The strategies:
 

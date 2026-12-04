@@ -28,9 +28,13 @@ GET /profiles?filter=identity_attributes.email sw jane
 | `co` | contains |
 | `sw` | starts with |
 
-Repeat `filter`, or join conditions with ` and `, to require several at once.
+Repeat `filter`, or join conditions with ` and `, to require several at once. Conditions combine with `and` only.
 
-Results come a page at a time: `page_size` (default 5, at most 200), and
+`eq` is case sensitive. On PostgreSQL, `co` and `sw` ignore case.
+
+You can also filter on `user_id` and `profile_id`, for example `user_id sw jane`.
+
+Results come newest first, a page at a time: `page_size` (default 5, at most 200; a larger value is treated as 200, and `0` returns an empty page), and
 `next_cursor` / `previous_cursor` in the response to move between pages.
 
 ---
@@ -53,13 +57,13 @@ scored, highest score first:
       "profile_id": "e8bf7337-4049-4d92-9545-711894ab2af3",
       "meta": { "...": "..." },
       "match_score": 1.0,
-      "score_breakdown": { "name": 1.0 }
+      "score_breakdown": { "traits.name": 1.0 }
     },
     {
       "profile_id": "40497337-e8bf-4d92-9545-711894ab2af3",
       "meta": { "...": "..." },
-      "match_score": 0.9429,
-      "score_breakdown": { "name": 0.9429 }
+      "match_score": 0.9,
+      "score_breakdown": { "traits.name": 0.9 }
     }
   ]
 }
@@ -85,8 +89,10 @@ same way:
    [Unification Rules](../concepts/unification-rules.md) and
    [how values are compared](../concepts/how-unification-works.md#comparing-two-values).
 
-`threshold` sets the lowest score returned. Leave it out and the organization's
-`manual_review_threshold` (0.75 unless changed) is used.
+`threshold` sets the lowest score returned. Leave it out, or send `0` or less, and the organization's
+`manual_review_threshold` (0.75 unless changed) is used. A value above `1` is treated as `1`, and a value that is not a number returns a `400`.
+
+The operator in a `fuzzyFilter` condition is ignored: only the value is compared, as with `eq`. A fuzzy search returns at most `page_size` profiles and ignores `cursor`.
 
 A search only reports. It never merges profiles and never raises a review
 task, whatever the scores.

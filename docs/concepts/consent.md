@@ -54,6 +54,7 @@ All attributes — `traits`, `identity_attributes`, and `application_data` — a
 
 **Validation at write time:**
 
+- `category_name` and `purpose` are required. `category_name` has at most 255 characters. `purpose` is one of `profiling`, `personalization` or `destination`. A request that breaks these rules, or reuses an existing name, is rejected.
 - Every `attribute_name` is looked up in the org's `profile_schema`. If not found the request is rejected with `400`.
 - `scope` is derived automatically from the attribute name prefix (`traits.*`, `identity_attributes.*`, `application_data.*`) — never supplied by the caller.
 - For `applicationData` attributes, `application_identifier` is required and **must match** the `application_identifier` stored in `profile_schema` for that attribute. A missing or mismatched value is rejected with `400`.
@@ -111,7 +112,7 @@ Every org has a built-in consent category called **Identity Data** that is autom
 
 **Properties of mandatory categories:**
 
-- Always included in consent filtering — no `profile_consents` record is required
+- Always included in consent filtering — no `profile_consents` record is required (and none is stored)
 - Cannot be deleted or updated via the API (`403 Forbidden`)
 - Cannot have consent revoked per profile (`403 Forbidden`)
 - Visible via `GET /consent-categories` with `"is_mandatory": true`
@@ -171,13 +172,12 @@ GET /t/acme/cds/api/v1/profiles/p-001/consents
 
 ```json
 [
-  { "category_identifier": "<identity-data UUID>", "is_consented": true,  "consented_at": "2026-01-10T08:00:00Z" },
   { "category_identifier": "<marketing UUID>",     "is_consented": true,  "consented_at": "2026-01-10T08:00:00Z" },
   { "category_identifier": "<analytics UUID>",     "is_consented": false, "consented_at": "2026-02-01T14:30:00Z" }
 ]
 ```
 
-> The mandatory Identity Data category always appears as consented — it cannot be revoked.
+> The response lists only the records stored for the profile. The mandatory Identity Data category has no record, so it does not appear, but it always applies to consent filtering and cannot be revoked.
 
 ### Example — updating a profile's consents
 
@@ -192,7 +192,7 @@ PUT /t/acme/cds/api/v1/profiles/p-001/consents
 ]
 ```
 
-This replaces all non-mandatory consent records. Mandatory categories must not be included.
+This deletes every consent record of the profile and stores the records in the request. A category that the organization does not define, or a mandatory category, is rejected.
 
 ---
 
@@ -215,6 +215,8 @@ GET /t/{orgHandle}/cds/api/v1/profiles/{profileId}?consentCategoryId=<marketing 
 | Regular app | yes, user has consented | Identity data fields + attributes from consented categories |
 | Regular app | yes, user has NOT consented | Identity data fields only (non-consented categories contribute nothing) |
 | Regular app | multiple consentCategoryIds | Identity data fields + **union** of attributes across all consented categories |
+
+A `consentCategoryId` that the organization does not define is ignored. `profile_id`, `user_id`, `meta`, `merged_to` and `merged_from` are always returned. A regular app gets only its own application data.
 
 ---
 

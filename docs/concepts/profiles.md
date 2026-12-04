@@ -15,7 +15,8 @@ A **profile** is the central entity in CDD. It represents a single person's coll
 | `application_data` | Per-application data, keyed by application identifier. |
 | `meta.created_at` | When the profile was created. Read-only. |
 | `meta.updated_at` | When the profile was last modified. Read-only. |
-| `merged_from` | References to profiles that were unified into this one via unification rules. |
+| `meta.location` | The URL of the profile resource. Read-only. |
+| `merged_from` | References to profiles that were unified into this one, by a unification rule or by a link to a user. |
 | `merged_to` | Set on child profiles — points to the master profile they were merged into. |
 
 ---
@@ -56,7 +57,7 @@ Profiles are either **temporary** (anonymous) or **permanent** (identified).
 - Acts as the master record for that identity
 - May have one or more temporary profiles merged into it over time
 - The identity provider is the source of truth for its `identity_attributes`. A `PATCH` that changes them is rejected with `CDS-11018`. When an anonymous profile joins it, the anonymous identity attributes only fill those it has no value for.
-- `POST /profiles/link` links an anonymous profile to a user. When the user has no permanent profile, CDS reads the user from the identity provider and makes the anonymous profile the permanent profile of the user with the user's attributes. It rejects a `user_id` that the identity provider does not have with `CDS-11019`. It fails with a 500 when it cannot read the user from the identity provider.
+- `POST /profiles/link` links an anonymous profile to a user. When the user has no permanent profile, CDD reads the user from the identity provider and makes the anonymous profile the permanent profile of the user with the user's attributes. It rejects the call when the profile is already linked to a different user, or when the identity provider does not have the `user_id`.
 
 ---
 
@@ -76,12 +77,16 @@ userId attached to temp profile
 Unification worker detects two profiles with same userId
       │
       ├── No existing permanent profile → temp profile promoted to permanent
+      │   (done at sign-in, when CDD reads the user from the identity provider)
       │
       └── Existing permanent profile found → temp profile merged in as child
                 │
                 ▼
             master profile updated with merged data
             temp profile marked as child (merged_to set)
+
+Two temporary profiles that match each other (no userId) are merged under a new
+temporary master profile, which has no user_id and holds both as children.
                 │
                 │  (SESSION_TERMINATE or SESSION_EXPIRE event)
                 ▼
@@ -101,7 +106,7 @@ The `profile_cookies` table maps a `cookie_id` (the value of the `cds_profile` b
 
 ### The browser cookie
 
-CDD sets the `cds_profile` cookie in its response to `POST /profiles` when it creates an anonymous profile:
+CDD sets the `cds_profile` cookie in its response to `POST /profiles` when it creates an anonymous profile. When the request carries an active `cds_profile` cookie, CDD returns that profile and sets the cookie again:
 
 ```
 Set-Cookie: cds_profile=<cookie_id>; Path=/; Domain=<auth_server.cookieDomain>; HttpOnly; Secure; SameSite=Lax
