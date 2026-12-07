@@ -33,6 +33,11 @@ own entry. The caller is the application the access token was issued to,
 identified as `application_identifier_type` in `deployment.yaml` says — the
 Identity Server application ID (`app_id`, the default) or its OAuth client ID.
 
+An application can write its own application data only after an
+`application_data` attribute is defined for it in the schema: defining the
+first one is what records the application. Until then, a write of its own data
+is refused with a 403 (`CDS-10003`), as a write of another application's data is.
+
 Applications an organization lists in `system_applications`, in its
 configuration (`PATCH /config`), are trusted to read across applications: they
 get every application's data, or the ones named with `application_identifier`

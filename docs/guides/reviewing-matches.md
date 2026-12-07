@@ -43,6 +43,9 @@ what merges, what waits and what is left alone:
 | `manual_review_threshold` | 0.75 | The score at or above which a pair becomes a review task; below it, nothing happens |
 | `deterministic_match_decisive` | on | An exact (deterministic) rule that agrees merges the pair straight away, whatever its priority, and the other rules are not consulted. Off, the other rules can send such a pair to review instead. See [Unification Rules](../concepts/unification-rules.md#letting-other-rules-object-deterministic_match_decisive) |
 
+`GET /config` returns `0` for a threshold that was never set, and `0` means the
+default applies; sending `0` sets a threshold back to its default.
+
 Even above `auto_merge_threshold`, a pair is held for review when the evidence
 conflicts — two values that must agree and do not, most other rules
 disagreeing, or a single weak or common value carrying the match. With
