@@ -23,15 +23,15 @@ Attribute names must be prefixed with their scope, e.g. `identity_attributes.ema
 | Field | Required | Description |
 |---|---|---|
 | `attribute_id` | auto | System-generated UUID |
-| `attribute_name` | yes | Dot-notation path including scope prefix |
-| `display_name` | no | Human-readable label. At most 50 characters. Letters, digits, periods, dashes, underscores, plus signs and spaces only. |
+| `attribute_name` | yes | Dot-notation path including scope prefix. Up to 255 characters, with at most 4 levels below the scope (`traits.a.b.c.d`) |
+| `display_name` | no | Human-readable label. Up to 50 characters: letters, digits, spaces, `.`, `-`, `_` and `+`. Generated from the attribute name when omitted |
 | `value_type` | yes | One of the supported data types (see below) |
 | `merge_strategy` | yes | How to resolve the value when two profiles are merged |
 | `mutability` | yes on `PUT`, defaults to `readWrite` when you add an attribute | Read/write behaviour (see below) |
 | `multi_valued` | no | If `true`, the attribute holds an array of the declared type |
-| `canonical_values` | no | Enumerated allowed values. A write with a value outside the list is rejected. |
+| `canonical_values` | no | The allowed values, each a `value` and a `label`. Use only with `string` attributes. A write with a value outside the list is rejected. |
 | `sub_attributes` | no | Child attributes when `value_type` is `complex` |
-| `application_identifier` | no | Scopes the attribute to a specific application (for `application_data`) |
+| `application_identifier` | yes, for `application_data` | The application the attribute is scoped to. An `application_data` attribute without it is rejected with `400 CDS-13002`, and one naming an unknown application with `400 CDS-13005` |
 
 ---
 
@@ -45,7 +45,7 @@ Attribute names must be prefixed with their scope, e.g. `identity_attributes.ema
 | `boolean` | `true` / `false` |
 | `date` | Calendar date, sent as a string. CDD does not check the format. |
 | `date_time` | Date and time, sent as a string. CDD does not check the format. |
-| `epoch` | Unix timestamp, sent as a string |
+| `epoch` | Unix timestamp in milliseconds, sent as a string (for example `"1700000000000"`) |
 | `complex` | Nested object — define child fields in `sub_attributes` |
 
 ---
@@ -57,8 +57,8 @@ Mutability controls whether an attribute value can be changed after it is set.
 | Value | Meaning |
 |---|---|
 | `readWrite` | Can be freely read and updated |
-| `readOnly` | System-managed — cannot be updated via the API (e.g. `meta.created_at`) |
-| `writeOnly` | Can be written but not read back |
+| `readOnly` | System-managed — cannot be updated via the API (e.g. `meta.created_at`). An attribute that you define as `readOnly` cannot be written at all, so it stays empty. |
+| `writeOnly` | Behaves like `readWrite`: values are returned on reads. Don't use it to hide a value. |
 | `immutable` | Must be set at creation — cannot be changed (e.g. `profile_id`) |
 | `writeOnce` | Can be empty initially; once set, cannot be updated (e.g. `user_id`) |
 
@@ -70,8 +70,8 @@ When two profiles are unified, the merge strategy for each attribute determines 
 
 | Strategy | Behaviour |
 |---|---|
-| `overwrite` | The incoming profile's value replaces the existing one. An empty incoming value keeps the existing one. |
-| `combine` | On a `multi_valued` attribute, both values are combined into an array without duplicates. On an object attribute that is not multi-valued, the two objects are merged. |
+| `overwrite` | The incoming profile's value replaces the existing one. An empty incoming value keeps the existing one |
+| `combine` | Multi-valued: the union of both arrays, without duplicates (duplicates are kept in `complex` attributes; multi-valued `date` and `epoch` attributes are not combined, and the incoming value replaces the existing one). Single-valued: two objects are merged field by field; any other value is replaced by the incoming one |
 
 ---
 
@@ -124,12 +124,10 @@ The [background job runner](background-jobs.md#the-runner) starts the purge, hol
 
 On PostgreSQL, a purge reads about 500 profiles every 160 ms, pause included: about 11 minutes for 2,000,000 profiles, growing linearly.
 
-A database created before the `background_jobs` table was added keeps working without it: deleting, creating and renaming attributes and the schema sync work as before, the values of a deleted attribute stay on the profiles, and the server logs a warning. Once the table is created from `dbscripts/`, the purge works within 30 seconds, without a restart.
-
 ---
 
 ## Schema synchronisation with IS
 
-When a claim is added, updated, or deleted in Identity Server, CDD receives a schema sync event and reconciles its local schema accordingly. This keeps `identity_attributes` in CDD aligned with IS claim dialects.
+When a claim is added, updated, or deleted in Identity Server, CDD receives a schema sync event and reconciles its local schema accordingly. This keeps `identity_attributes` in CDD aligned with IS claim dialects. They cannot be created or updated through the profile schema API: a `POST` or `PUT` on the `identity_attributes` scope is rejected with `400 CDS-13006`.
 
 See [guides/schema-sync.md](../guides/schema-sync.md) for the full sync flow.

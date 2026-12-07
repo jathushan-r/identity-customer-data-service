@@ -7,8 +7,8 @@ Lightweight, extensible Customer Data Server built to power personalized experie
 
 - Go 1.26+
 - cURL
-- Docker — only if you run CDD on PostgreSQL or ActiveMQ. The inbuilt database
-  and the in-memory queue need nothing extra.
+- Docker — only if you run CDD on an external database or ActiveMQ. The inbuilt
+  database and the in-memory queue need nothing extra.
 
 ---
 ### 🛠️ Configuration Steps
@@ -54,6 +54,9 @@ Lightweight, extensible Customer Data Server built to power personalized experie
         - Profile Schema
         - Unification Rules
         - Consent Management
+    - Under **Protocol**, set the access token type to **JWT** and add `iam-cds` to the
+      **Audience**. CDD accepts only JWT access tokens with `iam-cds` in their audience from
+      applications.
 
 5. Obtain token against the application
     - Include required scopes for your use case.
@@ -163,7 +166,7 @@ The inbuilt database is a single file written by a single process. Use PostgreSQ
 instead when you need any of the following:
 
 - More than one CDD instance against the same data. SQLite is not shared storage,
-  so more than one replica requires PostgreSQL.
+  so more than one replica requires an external database.
 - Trigram-accelerated `co` (contains) and `sw` (starts with) profile filters.
   These work on the inbuilt database but scan the table, since SQLite has no
   `pg_trgm` or GIN indexes.
@@ -181,7 +184,9 @@ docker run -d -p 5432:5432 --name postgres \
   postgres
 ```
 
-Apply the schema:
+Apply the schema. It creates the `pg_trgm` extension, so the user that applies it
+needs permission to create extensions, or a database administrator creates the
+extension first:
 
 ```bash
 docker exec -i postgres psql -U cdsuser -d cdsdb < dbscripts/postgres.sql

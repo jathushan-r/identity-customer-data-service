@@ -30,8 +30,9 @@ Both interfaces require three methods:
 
 Providers register themselves at startup via the factory's provider registry
 (see `internal/system/queue/factory.go`), following the same pattern as Go's
-`database/sql` driver model. No modification to the factory or any other
-existing file is required when adding a new provider.
+`database/sql` driver model. The factory needs no change when adding a new
+provider; the only existing file to change is the one that imports the providers
+(step 4).
 
 ---
 
@@ -203,4 +204,4 @@ pipeline (`.github/workflows/pr-builder.yml`).
 | 5 | Set `message_queue.type` in `deployment.yaml` |
 | 6 | (Optional) Add integration tests |
 
-No changes to the factory or any other existing file are needed.
+No changes to the factory are needed; the blank import in step 4 is the only change to an existing file.

@@ -34,7 +34,7 @@ All attributes — `traits`, `identity_attributes`, and `application_data` — a
 
 `category_identifier` is always server-generated — any value supplied by the caller is ignored.
 
-**GET response format** (after creation):
+**GET response format** (after creation). The response also carries `destinations` when it was set:
 
 ```json
 {
@@ -156,14 +156,6 @@ application that records the consent of the user, and not to every application t
 Server lists these scopes under the API resource "Customer Data Service profile management API", next to the
 profile scopes.
 
-> **Upgrade.** Before this change, the consent calls used the profile view and update scopes. After the upgrade:
-> - Add the `profile_consent:*` and `org:profile_consent:*` entries of the shipped
->   `repository/conf/deployment.yaml` to a `deployment.yaml` that you keep from an earlier release. Without them,
->   CDD refuses every consent call.
-> - Use an Identity Server release that defines the consent scopes.
-> - Authorize the new scopes of the profile management API resource to each application that reads or records
->   consents, and add them to its token request.
-
 ### Example — reading a profile's consents
 
 ```
@@ -177,7 +169,7 @@ GET /t/acme/cds/api/v1/profiles/p-001/consents
 ]
 ```
 
-> The response lists only the records stored for the profile. The mandatory Identity Data category has no record, so it does not appear, but it always applies to consent filtering and cannot be revoked.
+> The list holds the consents recorded for the profile. Mandatory categories such as Identity Data are not listed: they always apply and cannot be revoked. A new profile returns `[]`.
 
 ### Example — updating a profile's consents
 
@@ -229,8 +221,10 @@ The org has three consent categories:
 | Identifier | Attributes |
 |---|---|
 | Identity Data *(mandatory)* | `email`, `phone`, `username` |
-| Marketing | `email`, `phone`, `age`, `last_purchase` (app: crm) |
+| Marketing | `email`, `phone`, `age`, `last_purchase` (app: `com.acme.crm`) |
 | Analytics | `email`, `age`, `last_login` |
+
+The calling application in every case is the CRM application, `com.acme.crm`, which is not listed in `system_applications`. A regular application only ever receives its own `application_data`.
 
 Profile `p-001` has the following consent records:
 

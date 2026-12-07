@@ -27,7 +27,7 @@ CDD serves this endpoint only on the sync port (`sync.addr`, `8901` in the shipp
 | Field | Description |
 |---|---|
 | `event` | The IS event type (see below) |
-| `orgHandle` | The handle of the organisation whose schema should be re-synced |
+| `orgHandle` | The handle of the organisation whose schema should be re-synced. Required. |
 
 ---
 

@@ -15,6 +15,8 @@ With a `sync.addr`, as in the pack, CDD serves this endpoint on the sync port (`
 
 All events use the same endpoint. The `event` field in the request body determines how CDD handles the payload.
 
+CDD refuses an event for an organisation for which CDD is not enabled with `400` (`CDS-16001`), and keeps nothing of it. Changes made in IS while CDD is disabled for the organisation are therefore not synced, also after CDD is enabled again.
+
 ---
 
 ## Events
@@ -123,7 +125,7 @@ Fired when a user logs out, or when a session of the user is terminated.
 3. Verifies the cookie belongs to the profile (or one of its merged children)
 4. Deactivates the cookie (`is_active = false`)
 
-The cookie cleanup worker removes deactivated cookie records in batches. It runs every 24 hours by default (`cleanup.cookie.interval`).
+The cookie cleanup worker removes every deactivated cookie record at its next run, in batches. It runs every `cleanup.cookie.interval` seconds (24 hours in the pack).
 
 ---
 

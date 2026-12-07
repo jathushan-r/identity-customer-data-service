@@ -47,6 +47,10 @@ log:
         name: "audit.log"
 ```
 
+The pack's `deployment.yaml` sets `log.app.level: "${LOG_LEVEL}"`. `cdd start` sets `LOG_LEVEL` to `INFO` when
+the environment and `secrets.env` leave it unset, and `--debug` sets it to `DEBUG` for that start. With a fixed level
+in `log.app.level`, as in the example above, `--debug` no longer changes the level.
+
 CDD finds the value of an output key in this sequence:
 
 1. The block of the log type, for example `log.audit.outputs.file.enabled`.
@@ -163,7 +167,7 @@ Each audit record is one JSON line.
 | `outcome.result` | `succeeded`, `denied` (authentication or authorization refused it), `failed` |
 | `outcome.reason` | Stable code: `unauthenticated`, `forbidden`, the CDD error code of the response, `client_error`, or `server_error`. Absent on success. |
 | `outcome.status` | HTTP status. Absent for an operation with no request. |
-| `client` | `ip` and `user_agent` of the request. |
+| `client` | `ip` and `user_agent` of the request. Present only when the TCP peer is a public address: behind a proxy, an ingress or a load balancer, or on a private network, it is absent. |
 | `details` | Data of the event. See the event tables. |
 
 An audit record does not hold profile attribute values, user names, tokens, or request bodies. It still holds data that
@@ -171,7 +175,7 @@ can identify a person or can be linked to one:
 
 - `actor.id` of a user (the token subject) and `details.user_id`.
 - Resource IDs, for example the profile ID in `target.id`.
-- `client.ip` and `client.user_agent`.
+- `client.ip` and `client.user_agent`, when the record has them.
 
 Treat the audit log as personal data: limit access to it, and set a retention period.
 

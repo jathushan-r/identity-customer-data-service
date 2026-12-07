@@ -4,21 +4,19 @@
 
 ---
 
-## Upgrading from exact-only matching
+## Defaults
 
-Before typed matching, unification walked the active rules in priority order and merged two profiles on the **first exact match**, whatever the other rules held. Organisations that have only ever used that behaviour keep it after upgrading, with no configuration change:
+- A rule created without `attribute_type` or `unification_method` is `PRIMITIVE_EXACT` + `deterministic`: it matches on exact equality. A `fuzzy` rule without `attribute_type` is rejected with a `400`, since the type selects how two values are compared.
+- `PRIMITIVE_EXACT` carries `match_strength: HIGH`, so a single rule matching exactly merges on its own, at any priority, however many other rules are configured.
+- An unset strength is derived from `attribute_type` on every read, so changing a rule's `attribute_type` re-derives it rather than leaving the old type's value behind.
+- Automatic merging (`auto_merge_enabled`) is on unless an organisation turns it off.
+- A deterministic match is **decisive** unless the organisation turns that off through the `deterministic_match_decisive` admin setting, described next.
 
-- A rule stored without `attribute_type`, `unification_method` or strengths is read as `PRIMITIVE_EXACT` + `deterministic`, matched on exact equality exactly as before.
-- `PRIMITIVE_EXACT` carries `match_strength: HIGH`, so a single rule matching exactly still merges on its own, at any priority, however many other rules are configured.
-- The strength columns are nullable with **no column default**. A default would stamp a concrete value onto every pre-existing row when the column is added, which is indistinguishable from an operator having chosen it and would override what the attribute type implies. An unset strength is derived on every read instead, so changing a rule's `attribute_type` later re-derives it rather than leaving the old type's value behind.
-- Automatic merging is on unless an organisation has explicitly turned it off. The `auto_merge_enabled` setting is stored as a row in the admin config, so an organisation configured before the key existed simply has no row for it; that absence reads as **enabled**, because reading it as disabled would silently route every merge the tenant relied on into the review queue instead.
-- A deterministic match stays **decisive**. Before, the first rule that matched merged the pair outright, whatever the other rules held; that is still what happens unless the organisation chooses otherwise, through the `deterministic_match_decisive` admin setting described next. Like `auto_merge_enabled`, an organisation with no row for it reads as **on**.
+## Letting other rules object: `deterministic_match_decisive`
 
-### Letting other rules object: `deterministic_match_decisive`
+Every rule is evaluated for every candidate pair, so the engine knows when the *other* rules disagree with a match. What it does with that knowledge is an organisation's choice.
 
-Every rule is now evaluated for every candidate pair, so the engine knows when the *other* rules disagree with a match. What it does with that knowledge is an organisation's choice.
-
-**`deterministic_match_decisive: true` — the default.** A pair agreeing on any deterministic rule merges immediately. The other rules are not consulted, exactly as before typed matching. Fuzzy rules are unaffected either way: a fuzzy agreement always has to survive the objections below.
+**`deterministic_match_decisive: true` — the default.** A pair agreeing on any deterministic rule merges immediately. The other rules are not consulted. Fuzzy rules are unaffected either way: a fuzzy agreement always has to survive the objections below.
 
 **`deterministic_match_decisive: false`.** A deterministic match becomes the primary signal but the other applicable rules may object. When most of them actively disagree, the merge is not performed automatically — a review task is raised and a person decides.
 
@@ -58,6 +56,14 @@ Objections only ever downgrade an automatic merge to a review task. Nothing merg
 | `mismatch_strength` | How much a disagreement opposes one. Derived from `attribute_type` unless overridden |
 | `origin` | `OWNED`, or `SHARED` for a rule that a parent organization shares with this organization |
 
+A rule has these constraints:
+
+- Each rule matches on a different attribute. A second rule on the same `property_name` is rejected with `409 CDS-12003`.
+- Each rule has its own priority. A priority another rule already uses is rejected with `400 CDS-12004`.
+- A rule cannot match on `user_id`, an `application_data` attribute, or a `complex` attribute (use one of its sub-attributes instead): each is rejected with a `400`.
+- `rule_name` and `property_name` cannot change after the rule is created. A `PATCH` that sends either is rejected with a `400`; only `priority`, `is_active`, `attribute_type` and `unification_method` can change. The name is recorded as the reason on merges, which a rename would leave naming no rule.
+- A sub organisation cannot create or change rules; it runs the rules its primary organisation shares. See [Organizations](organizations.md#sharing-schema-attributes-and-unification-rules).
+
 ---
 
 ## How the evidence strengths are set
@@ -87,7 +93,7 @@ While it is off, sending either field is rejected rather than quietly ignored �
 > strength change would do to their existing profiles. Treat its location as unsettled and
 > avoid building tooling that assumes it is server-wide.
 
-`PRIMITIVE_EXACT` is what a rule written before typed matching resolves to, and its `match_strength` is `HIGH` on purpose: previously any rule matching exactly merged the two profiles outright, and an upgrade must not quietly change that. An operator who wants a weaker reading gives the attribute its real type.
+`PRIMITIVE_EXACT` is what a rule created without an `attribute_type` resolves to, and its `match_strength` is `HIGH` on purpose: an exact match on such a rule merges the two profiles outright. An operator who wants a weaker reading gives the attribute its real type.
 
 | Attribute type | `match_strength` | `mismatch_strength` |
 |---|---|---|
@@ -100,7 +106,7 @@ While it is off, sending either field is rejected rather than quietly ignored �
 | `FUZZY_STRING` | MEDIUM | LOW |
 | `PRIMITIVE_EXACT` | HIGH | MEDIUM |
 
-Neither strength is part of the API on a server with the override off, in either direction: sending one is rejected, and none is returned. A field no caller can set is not worth describing, and the value there is a pure function of `attribute_type` — which the response already carries — so returning it would make this table part of the API contract and turn a retune of the scoring weights into a breaking change.
+Neither strength is part of the API on a server with the override off, in either direction: sending one is rejected, and the rule API returns none. Review tasks still show the strength each rule was scored with, in `explanation.rules`. A field no caller can set is not worth describing, and the value there is a pure function of `attribute_type` — which the response already carries — so returning it would make this table part of the API contract and turn a retune of the scoring weights into a breaking change.
 
 Where the override is on, a response carries a strength only where an operator really set one. An absent field means the rule inherits from its `attribute_type`, which is what the row holds: reporting the derived value instead would leave an editor unable to tell a deliberate choice from an inherited one, and would freeze a rule copied through `GET`-then-`POST` against any later change to the table.
 
@@ -184,7 +190,7 @@ Priority is a **gate**, not a weight. Rules are walked in priority order and the
 - Assign lower priority numbers to high-confidence identifiers (e.g. `identity_attributes.email` at priority 1)
 - Assign higher priority numbers to weaker signals (e.g. `traits.city` at priority 10)
 - Leave gaps between priorities (e.g. 10, 20, 30) so new rules can be inserted without reordering
-- Priorities must be unique within an organisation
+- Priorities must be unique within an organisation; a duplicate is rejected with `400 CDS-12004`
 - An attribute can have only one rule
 
 A lone agreement on a rule that is neither the top-priority one nor marked strong evidence cannot auto-merge on its own — it is capped to a review task.
@@ -197,6 +203,6 @@ Setting `is_active: false` excludes a rule from evaluation without deleting it, 
 
 Changing `attribute_type` **or** `unification_method` on an active rule does both: the old keys are removed and rebuilt, because each of those changes the shape of the keys the rule writes. The method matters as much as the type — a rule switched from `deterministic` to `fuzzy` has only its exact key in the index, so without a rebuild it keeps behaving exactly like a deterministic rule for every existing profile while appearing to be fuzzy.
 
-Changing a rule's name or priority needs no rebuild; neither affects the keys.
+Changing a rule's priority needs no rebuild; it does not affect the keys. A rule's name and attribute cannot be changed.
 
 Existing merges already recorded are not reversed when a rule is deactivated or deleted.

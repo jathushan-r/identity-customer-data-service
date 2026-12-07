@@ -31,8 +31,8 @@ bin/start.sh --debug 2345       # bin\start.bat --debug 2345 on Windows
   the Delve version CDD pins with `go install`, and keeps it in `<CDD_HOME>/tools`. This takes up to
   a minute, and later starts reuse it. Go fetches the source through the Go module proxy and checks
   it against the checksum database.
-- A Delve that is already installed is used instead: one on `PATH`, or in Go's bin directory
-  (`GOBIN`, or `~/go/bin`), where `go install` puts it.
+- CDD looks for Delve in this order: on `PATH`, in `<CDD_HOME>/tools`, then in Go's bin directory
+  (`GOBIN`, or `~/go/bin`), where `go install` puts it. It sets one up only when none is found.
 - CDD starts at once and does not wait for a debugger.
 - It runs in the foreground, as usual. Ctrl+C stops Delve and CDD together, also while a debugger
   is attached or CDD is paused at a breakpoint. CDD does not go through its graceful shutdown.

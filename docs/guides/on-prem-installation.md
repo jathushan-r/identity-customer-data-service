@@ -54,6 +54,7 @@ defaults already match a default Identity Server on the same host:
 | `addr.host`, `addr.port` | `127.0.0.1`, `8900` | CDD has to listen on another address |
 | `sync.addr.host`, `sync.addr.port` | `127.0.0.1`, `8901` | the sync endpoints have to be on another address; without `sync.addr` they are served on `addr` |
 | `server_url` | `https://localhost:8900` | the Identity Server reaches CDD by another name |
+| `auth.cors_allowed_origins` | `https://localhost:9443` | the Console is served from another origin. It holds the browser origins every organization uses, such as the Console's; the origins of an organization's own apps go in that organization's `cors_allowed_origins` setting instead |
 | `tls.cert_dir` | `repository/resources/security` | the TLS material is mounted elsewhere |
 | `datasource` | the inbuilt database | in production — PostgreSQL, MySQL, SQL Server or Oracle |
 | `application_identifier_type` | `app_id` | the Console identifies applications by client ID; the two have to match |
@@ -106,11 +107,13 @@ Identity Server release that carries the CDD integration: the event handlers,
 the CDD API resources and their scopes, and the Console's API resource
 collection.
 
-CDD is then enabled per organization, in the Identity Server — from the
-Console, or with `PATCH /api/server/v1/configs/cds`. That is also what runs
-the organization's first profile-schema synchronisation and seeds its default
-consent categories; until it has happened, the profile, schema and rule
-endpoints refuse requests.
+CDD is then enabled per root organization, in the Identity Server — from the
+Console, or with `PATCH /api/server/v1/configs/cds`. A sub organization cannot
+enable it; it uses CDD when its root organization gives it access (see
+[Which sub-organizations use CDD](../concepts/organizations.md#which-sub-organizations-use-cdd)). Enabling is also what runs
+the organization's first profile-schema synchronisation and creates its
+mandatory `Identity Data` consent category; until it has happened, the profile,
+schema and rule endpoints refuse requests.
 
 ## Running CDD
 

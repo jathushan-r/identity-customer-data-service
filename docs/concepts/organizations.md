@@ -98,9 +98,9 @@ aligned with the Identity Server (see [Schema Sync](../guides/schema-sync.md)).
 
 ## Sharing schema attributes and unification rules
 
-An organization can share what it owns with the organizations below it, so a
-customer-facing schema or a matching policy is defined once rather than in
-every sub-organization.
+The primary organization shares its schema attributes and unification rules
+with the organizations below it, so a customer-facing schema or a matching
+policy is defined once rather than in every sub-organization.
 
 | Resource | Endpoint |
 |---|---|
@@ -109,35 +109,34 @@ every sub-organization.
 
 Both take the `child_orgs` body above. The rules:
 
-- **Only the owner shares.** An organization cannot pass on a resource that was
-  shared with it.
+- **Only the primary organization shares.** A sub-organization cannot create
+  or change schema attributes, unification rules, consent categories or
+  settings, and cannot share anything: such a call is refused with a 403.
+  Everything it works with beyond its own profiles comes from the primary
+  organization.
 - **Identity attributes are not shared** — they come from the Identity Server.
 - **A complex attribute is shared as one unit.** Its sub-attributes follow the
   parent's policy and cannot be shared alone.
-- **One policy per resource and organization.** Change it with `PUT`, stop
-  sharing with `DELETE`.
+- **One policy per resource.** Change it with `PUT`, stop sharing with
+  `DELETE`; a second `POST` is refused with a 409.
+- **The access policy comes first.** A sub-organization sees a shared
+  attribute or rule only while the organization access policy reaches it.
 
 ### In the organizations that receive it
 
 A shared attribute or rule shows up in the receiving organization's schema or
-rule list with the origin `SHARED`, beside its own resources (origin `OWNED`).
+rule list with the origin `SHARED`, and identity attributes with the origin
+`INHERITED`. Both are read-only there; only the primary organization can change
+them.
 
-- **It is read-only there.** A change from a receiving organization is refused
-  with a 403 (`CDS-17015`); only the owner can change it.
-- **It reserves its name.** The receiving organization cannot create its own
-  attribute with the same name, or its own rule on the same property, while
-  the shared one is active — that is a 409.
-- **What was there first wins.** If the receiving organization already had an
-  attribute of that name, or a rule on that property, the shared one does not
-  apply there. When two ancestors share attributes of the same name, the
-  nearer one applies; when two ancestors share rules on the same property, the
-  one higher in the tree applies. A rule that does not apply is listed with the
-  state `CONFLICTED`.
-- **A shared rule needs its attribute.** A rule whose attribute the receiving
-  organization cannot see is listed as `INACTIVE_MISSING_ATTRIBUTE` and does
-  not run.
-- **Shared rules rank first.** In a receiving organization they are evaluated
-  ahead of its own rules, which follow in their own priority order.
+- **A shared rule needs its attribute.** A shared rule is not active in the
+  receiving organization until that organization can see its attribute: an
+  identity attribute, which it inherits, or a trait or application data
+  attribute shared with it. Until then the rule does not run, does not appear
+  in the receiving organization's rule list, and a `GET` of it returns 404.
+  Once the attribute is shared, the rule appears with the origin `SHARED`.
+- **Shared rules keep their order.** In a receiving organization they are
+  evaluated in the priority order the primary organization gave them.
 
 Sharing passes on definitions only. Profiles are unified within one
 organization: a profile in one sub-organization is never matched against, or
@@ -171,7 +170,8 @@ attributes of the profile.
 A sub-organization uses its primary organization's identity resolution
 settings — `auto_merge_enabled`, `auto_merge_threshold`,
 `manual_review_threshold` and `deterministic_match_decisive` — and its
-temporary-profile retention settings. Change them in the primary
+temporary-profile retention settings. Its requests are also checked against
+the primary organization's allowed CORS origins. Change them in the primary
 organization.
 
 ---
@@ -184,6 +184,9 @@ A sub-organization's API sits under its primary organization's path:
 https://<cdd-host>/t/<primary-org-handle>/o/<sub-org-id>/cds/api/v1/...
 ```
 
-with a token issued for that sub-organization. Sub-organization tokens carry
+with a token issued for that sub-organization. A token works only under the
+path of the organization it was issued for: a primary-organization token under
+a sub-organization path, or the reverse, gets a 401 (`CDS-10002`).
+Sub-organization tokens carry
 the `internal_org_cds_*` scopes rather than `internal_cds_*`; the mapping is in
 the `scopes` section of `deployment.yaml`.

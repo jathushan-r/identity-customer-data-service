@@ -28,6 +28,10 @@ GET /profiles?filter=identity_attributes.email sw jane
 | `co` | contains |
 | `sw` | starts with |
 
+Any other operator, such as `ne`, is a 400 (`CDS-11010`). On SQLite and
+PostgreSQL, `eq` is case-sensitive while `co` and `sw` ignore case; on MySQL,
+SQL Server and Oracle it depends on the database collation.
+
 Repeat `filter`, or join conditions with ` and `, to require several at once. Conditions combine with `and` only.
 
 `eq` is case sensitive. On PostgreSQL, `co` and `sw` ignore case.
@@ -83,8 +87,10 @@ same way:
    ```
 
 2. **Have a unification rule for each attribute you search on**, with the
-   `unification_method` `fuzzy`. An attribute no rule names is not searched,
-   and the rule's `attribute_type` — `NAME`, `EMAIL`, `PHONE`, `LOCATION`,
+   `unification_method` `fuzzy`. An attribute no active rule names is not
+   searched. A `deterministic` rule finds only values that are equal once its
+   `attribute_type` normalizes them (case of a unique identifier, formatting of
+   a phone number), not similar ones. The rule's `attribute_type` — `NAME`, `EMAIL`, `PHONE`, `LOCATION`,
    `FUZZY_STRING` — decides how two values are compared. See
    [Unification Rules](../concepts/unification-rules.md) and
    [how values are compared](../concepts/how-unification-works.md#comparing-two-values).
@@ -93,6 +99,11 @@ same way:
 `manual_review_threshold` (0.75 unless changed) is used. A value above `1` is treated as `1`, and a value that is not a number returns a `400`.
 
 The operator in a `fuzzyFilter` condition is ignored: only the value is compared, as with `eq`. A fuzzy search returns at most `page_size` profiles and ignores `cursor`.
+
+`fuzzyFilter` always compares with `eq` and searches `identity_attributes` and
+`traits` only; a condition on `application_data` is ignored without an error.
+A fuzzy search returns one page of the best matches, `page_size` long, with no
+cursors: raise `page_size` to see more.
 
 A search only reports. It never merges profiles and never raises a review
 task, whatever the scores.

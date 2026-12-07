@@ -102,8 +102,3 @@ The jobs are the rows of `background_jobs`:
 
 A job that did all its work is kept with `status = 'done'` for 60 seconds, twice the check interval, so that every node sees it end at its next check and drops what it kept in memory for it; the next check after that removes the row. A job type can rely on the done row until then: the attribute purge holds the attribute name, so that a new attribute of that name is not hidden by a node that has not yet seen the purge end.
 
----
-
-## A database without the table
-
-A database created before `background_jobs` was added keeps working without it: the work that would record a job is done as before, and the server logs a warning once. For the attribute purge, the values of a deleted attribute then stay on the profiles. Once the table is created from `dbscripts/`, the jobs run within 30 seconds, without a restart. Each node asks the database catalog whether the table exists, so the database logs no error.

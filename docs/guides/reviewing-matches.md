@@ -13,7 +13,7 @@ This guide is about working the queue.
 
 ## Deciding what reaches the queue
 
-Three settings of the organization, read and changed with `GET` and
+Four settings of the organization, read and changed with `GET` and
 `PATCH /config` (scopes `admin_config:view` / `admin_config:update`), decide
 what merges, what waits and what is left alone:
 
@@ -22,6 +22,7 @@ what merges, what waits and what is left alone:
 | `auto_merge_enabled` | on | Whether a pair that scores high enough merges on its own. Off, every such pair becomes a review task |
 | `auto_merge_threshold` | 1.0 | The score at or above which a pair merges automatically |
 | `manual_review_threshold` | 0.75 | The score at or above which a pair becomes a review task; below it, nothing happens |
+| `deterministic_match_decisive` | on | An exact (deterministic) rule that agrees merges the pair straight away, whatever its priority, and the other rules are not consulted. Off, the other rules can send such a pair to review instead. See [Unification Rules](../concepts/unification-rules.md#letting-other-rules-object-deterministic_match_decisive) |
 
 Even above `auto_merge_threshold`, a pair is held for review when the evidence
 conflicts — two values that must agree and do not, most other rules
@@ -68,8 +69,10 @@ POST /identity-resolution/review-tasks/{taskId}/resolve
 { "decision": "APPROVED", "notes": "Same customer, new email address" }
 ```
 
-Scope `identity_resolution:update`. `decision` is `APPROVED` or `REJECTED`;
-`notes` is optional and kept on the task with who resolved it and when.
+Scope `identity_resolution:update`. `decision` is `APPROVED` or `REJECTED`
+(anything else is a 400); `notes` is optional and kept on the task with who
+resolved it and when. An unknown task ID is a 404 (`CDS-17002`), and so is a
+task one of whose profiles no longer exists.
 
 | Decision | What happens |
 |---|---|
@@ -78,7 +81,8 @@ Scope `identity_resolution:update`. `decision` is `APPROVED` or `REJECTED`;
 
 Resolving a task that is already resolved is a 409. When two administrators
 resolve the same task at once, one decision is applied and the other gets the
-409.
+409. Approving a pair whose two profiles belong to different users is a 409 as
+well: two permanent profiles with different user IDs are never merged.
 
 A merge cancels the tasks of its profiles (see
 [Tasks that resolve themselves](#tasks-that-resolve-themselves)), so a task

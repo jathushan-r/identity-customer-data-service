@@ -34,22 +34,19 @@ APIs CDD calls, and sends its credentials to CDD. Then it enables CDD for the
 organization. An organization that already has the application keeps it: its
 secret is renewed and sent when the organization turns CDD on from off.
 
-The application is the Identity Server's own. Reserve its name so that tenant
-administrators cannot change or delete it, and the Console does not list it.
-The name is `Customer Data Service`: the extension does not set up the
-application unless that name is reserved, so enabling CDD fails otherwise.
-Both lists apply to every tenant, and each replaces its default, so keep the
-default entries:
+The application is the Identity Server's own: tenant administrators cannot
+change or delete it, and the Console does not list it. The name
+`Customer Data Service` has to be reserved for that, and the extension does not
+set up the application unless it is, so enabling CDD fails otherwise. The
+Identity Server reserves it itself when `[customer_data_service]` is enabled.
+A `deployment.toml` that sets these lists replaces that default, for every
+tenant, so it has to keep `Customer Data Service` and the default entries:
 
 ```toml
 [system_applications]
 read_only_apps = ["Console", "Customer Data Service"]
 system_portals = ["Console", "My Account", "Customer Data Service"]
 ```
-
-An Identity Server that reserves the name itself when `[customer_data_service]`
-is enabled still takes these lists from `deployment.toml` when they are set
-there, so a list that leaves out `Customer Data Service` makes enabling fail.
 
 CDD never creates applications and never holds Identity Server administrator
 credentials. The extension already pushes profiles, claims and organizations to
@@ -66,8 +63,9 @@ Identity Server (CDD extension)                             CDD
   │ POST /t/{org}/cds/api/v1/config/sync {cds_enabled} ─────▶ initial schema sync, with the new credentials
 ```
 
-The endpoint accepts HTTP Basic with the sync admin credentials only, and only on
-a primary organization path. It is write-only: CDD never returns the credentials.
+The endpoint accepts HTTP Basic with the sync admin credentials only, on the
+sync port (`sync.addr`, 8901 in the shipped configuration) only, and only on a
+primary organization path. It is write-only: CDD never returns the credentials.
 The API is in [`api/customer-data-service.yaml`](../../api/customer-data-service.yaml).
 
 ---
@@ -101,7 +99,7 @@ credentials of its primary organization, at the introspection endpoint of the
 primary organization: that endpoint introspects the tokens of all its sub
 organizations. Only where neither has credentials does CDD use the configured
 introspection client (`auth_server.introspection_client_id` /
-`introspection_client_secret`), as before. The shipped configuration does not
+`introspection_client_secret`). The shipped configuration does not
 set one; add it under `auth_server` where a fallback is wanted.
 
 Where the introspection endpoint of the Identity Server takes client
@@ -130,9 +128,11 @@ openssl rand -base64 32    # the value for SERVICE_CREDENTIALS_ENCRYPTION_KEY
 Every database script in `repository/dbscripts/` creates the
 `org_service_credentials` table. SQLite creates it at start.
 
-The key is the switch. Without it, the endpoint answers `400 CDS-16004`, the
-Identity Server sends no credentials, and CDD uses the configured pair for every
-organization, exactly as before. The server does not start when the key is set and
+The key is the switch. Without it, CDD refuses the credentials the Identity
+Server sends with `400 CDS-16004`, and uses the configured pair
+(`auth_server.client_id` / `client_secret`) for every organization. The shipped
+configuration sets no such pair, so set the key before the first organization
+enables CDD. The server does not start when the key is set and
 any of these is true:
 
 - The key is not usable.
