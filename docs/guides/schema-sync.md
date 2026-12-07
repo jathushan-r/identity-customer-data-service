@@ -27,7 +27,7 @@ The endpoint is served on the sync port (`sync.addr`, 8901 in the pack) only. Th
 | Field | Description |
 |---|---|
 | `event` | The IS event type (see below) |
-| `orgHandle` | The handle of the organisation whose schema should be re-synced. Required. |
+| `orgHandle` | The handle of the organisation whose schema should be re-synced. Required. The organisation comes from this field, not from the path. |
 
 ---
 
