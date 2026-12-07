@@ -7,11 +7,11 @@ When claim definitions change in Identity Server, CDD must update its local prof
 ## Endpoint
 
 ```
-POST /t/{org-handle}/cds/api/v1/profile-schema/sync
+POST /t/<org-handle>/cds/api/v1/profile-schema/sync
 Authorization: Basic <admin credentials>
 ```
 
-CDD serves this endpoint only on the sync port (`sync.addr`, `8901` in the shipped configuration). The public port answers with a `404`.
+The endpoint is served on the sync port (`sync.addr`, 8901 in the pack) only. The public port answers `404` for it.
 
 ---
 
@@ -48,7 +48,7 @@ All events result in the same action: a full re-sync of the org's schema from IS
 ## How schema sync works
 
 1. IS fires a schema event to the CDD sync endpoint
-2. CDD checks that the event is known, that CDD is enabled for the organisation, and that the organisation does not inherit its identity attributes. It enqueues a `ProfileSchemaSync` job (containing `orgHandle` and `event`) onto the `SchemaSyncQueue` and answers `200`. An unknown event returns a `404`. A queue that cannot take the job returns a `500`.
+2. CDD enqueues a `ProfileSchemaSync` job (containing `orgHandle` and `event`) onto the `SchemaSyncQueue`
 3. The schema sync worker picks up the job and calls `SyncProfileSchema` for the organisation
 4. `SyncProfileSchema` fetches the current claim dialects from IS via the Identity Client and reconciles them with the locally stored schema attributes for the org
 5. New attributes are added, changed attributes are updated, removed attributes are deleted

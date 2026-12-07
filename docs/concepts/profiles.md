@@ -17,7 +17,7 @@ A **profile** is the central entity in CDD. It represents a single person's coll
 | `meta.created_at` | When the profile was created. Read-only. |
 | `meta.updated_at` | When the profile was last modified. Read-only. |
 | `meta.location` | The URL of the profile in the CDD API. Read-only. |
-| `merged_from` | References to profiles that were unified into this one, by a unification rule or by a link to a user. |
+| `merged_from` | References to profiles that were unified into this one via unification rules. |
 | `merged_to` | Set on child profiles — points to the master profile they were merged into. |
 
 ---

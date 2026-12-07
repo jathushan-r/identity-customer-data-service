@@ -26,7 +26,7 @@ Both interfaces require three methods:
 |---|---|
 | `Enqueue(…) error` | Publish a message to the broker. Returns `nil` on success or a descriptive error (queue full, serialization failure, broker unreachable, etc.). |
 | `Start(handler, …) error` | Subscribe to the queue and forward messages to `handler` in the background. Returns an error only if the initial subscription fails. The profile queue's `Start` also takes the number of workers: run up to that many handlers at the same time, and acknowledge a message only after its handler returns `nil`, so that a message whose handler returns an error is delivered again. |
-| `Close(ctx context.Context) error` | Graceful shutdown — flush in-flight items and release connections, channels, and goroutines. Must be safe to call more than once. Must return inside `ctx`: when the graceful close has not finished by then, end the connection by force. |
+| `Close(ctx context.Context) error` | Graceful shutdown — flush in-flight items and release connections, channels, and goroutines. Must be safe to call more than once, and must return inside `ctx`. |
 
 Providers register themselves at startup via the factory's provider registry
 (see `internal/system/queue/factory.go`), following the same pattern as Go's

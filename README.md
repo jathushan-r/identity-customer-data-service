@@ -13,39 +13,30 @@ Lightweight, extensible Customer Data Server built to power personalized experie
 ---
 ### 🛠️ Configuration Steps
 
-1. Register an M2M Application (only when you do not use service credentials; see the note after step 3)
-    - Go to Identity Server Console.
-    - Create a Machine-to-Machine application.
-    - Under **Api Resources** section:
-        - Subscribe to Claim Management APIs.
-    - Under **Protocol** section
-        - Copy the Client ID and Client Secret.
-        - Select JWT as Access Token type.
-        - Add "iam-cds" to the Audience.
+1. Set up CDD and the Identity Server
+    - Follow [Local Development Setup](docs/guides/local-development.md), which builds a pack from
+      your checkout, or [On-Premises Installation](docs/guides/on-prem-installation.md).
+    - CDD needs no application of its own in the Identity Server: as each organization enables CDD,
+      the Identity Server creates the client credentials CDD uses for it. See
+      [Service Credentials](docs/guides/service-credentials.md).
 
-2. Choose the synchronization credentials
-    - These are a user name and a password that the Identity Server presents on the
-      CDD synchronization endpoints. They are not an Identity Server user.
-    - Set the same pair as `admin_username` and `admin_password` in the
-      `[customer_data_service]` block of the Identity Server's `deployment.toml`, and as
-      `auth_server.admin_username` and `AUTH_SERVER_ADMIN_PASSWORD` in CDD. The two
-      passwords have to match.
+2. Set the sync password
+    - `AUTH_SERVER_ADMIN_PASSWORD` is the password the Identity Server presents on the CDD sync
+      endpoints. It must equal `admin_password` in the `[customer_data_service]` block of the
+      Identity Server's `deployment.toml`. It is a shared secret that CDD checks itself, not the
+      password of an Identity Server user.
 
-3. Create the secrets file
-    - In an installed pack, fill in `repository/conf/secrets.env`:
+3. Create the environment file
+    - In a pack, fill in `repository/conf/secrets.env`; `cdd start` reads it.
+    - When you run the server from source, it loads every `config/*.env` file relative to the
+      working directory instead. From the repository root, create **config/dev.env**:
       ```bash
-         SERVICE_CREDENTIALS_ENCRYPTION_KEY=<output of openssl rand -base64 32>
-         AUTH_SERVER_ADMIN_PASSWORD=<your_admin_password>
+         ENV=dev
+         LOG_LEVEL=DEBUG
+         SERVICE_CREDENTIALS_ENCRYPTION_KEY=<openssl rand -base64 32>
+         AUTH_SERVER_ADMIN_PASSWORD=<the admin_password of the Identity Server>
       ```
-    - When you run CDD from the repository root with `go run ./cmd/server -cdsHome config`, put
-      the same variables in `config/dev.env` (any `config/*.env` file is read), together with
-      `ENV=dev` and `LOG_LEVEL=DEBUG`.
-   > A single application serves a single tenant, because an Identity Server OAuth
-   > client can only authenticate at the token endpoint of the tenant it belongs to.
-   > The shipped configuration does not use one. To use the application of step 1, set
-   > `client_id` and `client_secret` under `auth_server` in `deployment.yaml`, and keep the
-   > secret in `secrets.env`. To have the Identity Server create one per organization
-   > instead, as each enables CDD, see [Service Credentials](docs/guides/service-credentials.md).
+      Add `DB_PASSWORD` or `BROKER_PASSWORD` only with an external database or a message broker.
 
 4. Create Application that you want to use to access these APIs from
     - Register applications you want to integrate with the CDD.
@@ -155,9 +146,9 @@ datasource:
   type: "sqlite"
 ```
 
-Leaving `datasource.type` out selects the inbuilt database as well. The pack ships
-`deployment.yaml` with `sqlite`, and the file in the repository sets `postgres`, so
-check `datasource.type` when you switch.
+Leaving `datasource.type` out selects the inbuilt database as well. The pack's
+`deployment.yaml` sets `sqlite`. The development `deployment.yaml` in this repository
+(`config/repository/conf/`) sets `postgres` explicitly, so edit it to switch.
 
 The database lives at `repository/database/cds.db`, relative to the CDD home
 directory. Set `datasource.sqlite.path` to put it elsewhere.

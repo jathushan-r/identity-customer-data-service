@@ -54,7 +54,7 @@ Objections only ever downgrade an automatic merge to a review task. Nothing merg
 | `unification_method` | `deterministic` (exact) or `fuzzy` (tolerates variation). Rules of both kinds are evaluated side by side. |
 | `match_strength` | How much an agreement on this attribute supports a merge. Derived from `attribute_type` unless overridden |
 | `mismatch_strength` | How much a disagreement opposes one. Derived from `attribute_type` unless overridden |
-| `origin` | `OWNED`, or `SHARED` for a rule that a parent organization shares with this organization |
+| `origin` | On lists: `OWNED` for the organisation's own rules, `SHARED` for rules a parent organisation shares |
 
 A rule has these constraints:
 
@@ -191,7 +191,6 @@ Priority is a **gate**, not a weight. Rules are walked in priority order and the
 - Assign higher priority numbers to weaker signals (e.g. `traits.city` at priority 10)
 - Leave gaps between priorities (e.g. 10, 20, 30) so new rules can be inserted without reordering
 - Priorities must be unique within an organisation; a duplicate is rejected with `400 CDS-12004`
-- An attribute can have only one rule
 
 A lone agreement on a rule that is neither the top-priority one nor marked strong evidence cannot auto-merge on its own — it is capped to a review task.
 

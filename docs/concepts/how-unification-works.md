@@ -114,8 +114,8 @@ otherwise              → type-specific algorithm
 
 | Type | Normalisation | Fuzzy algorithm |
 |---|---|---|
-| `EMAIL` | lowercase, trim, drop a `+tag` from the local part, drop a trailing dot from the domain, and drop dots from the local part for `gmail.com` and `googlemail.com` | split at `@`; Levenshtein on the local part, Jaro-Winkler on the domain; score is the **lower of the two** |
-| `NAME` | lowercase, strip punctuation, **sort tokens** | Jaro-Winkler on each name part, lowest part score wins; if Double Metaphone codes of a part match exactly, floor at 0.9 |
+| `EMAIL` | lowercase, trim; drop a `+tag` before `@` and a trailing dot on the domain; drop dots before `@` for `gmail.com` and `googlemail.com` | split at `@`; Levenshtein on the local part, Jaro-Winkler on the domain; score is the **lower of the two** |
+| `NAME` | lowercase, strip punctuation, **sort tokens** | Jaro-Winkler; if Double Metaphone codes match exactly, floor at 0.9 |
 | `PHONE` | digits only | same subscriber → 1.0, otherwise 0 |
 | `LOCATION` | lowercase, trim | expand street abbreviations, then Jaccard over tokens |
 | `FUZZY_STRING` | lowercase, trim | Jaro-Winkler |

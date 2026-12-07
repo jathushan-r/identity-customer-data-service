@@ -32,7 +32,7 @@ Any other operator, such as `ne`, is a 400 (`CDS-11010`). On SQLite and
 PostgreSQL, `eq` is case-sensitive while `co` and `sw` ignore case; on MySQL,
 SQL Server and Oracle it depends on the database collation.
 
-Repeat `filter`, or join conditions with ` and `, to require several at once. Conditions combine with `and` only.
+Repeat `filter`, or join conditions with ` and `, to require several at once.
 
 `eq` is case sensitive. On PostgreSQL, `co` and `sw` ignore case.
 
@@ -66,8 +66,8 @@ scored, highest score first:
     {
       "profile_id": "40497337-e8bf-4d92-9545-711894ab2af3",
       "meta": { "...": "..." },
-      "match_score": 0.9,
-      "score_breakdown": { "traits.name": 0.9 }
+      "match_score": 0.9429,
+      "score_breakdown": { "traits.name": 0.9429 }
     }
   ]
 }

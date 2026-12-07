@@ -27,9 +27,9 @@ Attribute names must be prefixed with their scope, e.g. `identity_attributes.ema
 | `display_name` | no | Human-readable label. Up to 50 characters: letters, digits, spaces, `.`, `-`, `_` and `+`. Generated from the attribute name when omitted |
 | `value_type` | yes | One of the supported data types (see below) |
 | `merge_strategy` | yes | How to resolve the value when two profiles are merged |
-| `mutability` | yes on `PUT`, defaults to `readWrite` when you add an attribute | Read/write behaviour (see below) |
+| `mutability` | no (defaults to `readWrite`) | Read/write behaviour (see below) |
 | `multi_valued` | no | If `true`, the attribute holds an array of the declared type |
-| `canonical_values` | no | The allowed values, each a `value` and a `label`. Use only with `string` attributes. A write with a value outside the list is rejected. |
+| `canonical_values` | no | The allowed values, each a `value` and a `label`. Use only with `string` attributes. |
 | `sub_attributes` | no | Child attributes when `value_type` is `complex` |
 | `application_identifier` | yes, for `application_data` | The application the attribute is scoped to. An `application_data` attribute without it is rejected with `400 CDS-13002`, and one naming an unknown application with `400 CDS-13005` |
 
@@ -43,8 +43,8 @@ Attribute names must be prefixed with their scope, e.g. `identity_attributes.ema
 | `integer` | Whole number between -9007199254740991 and 9007199254740991 (2^53 - 1) |
 | `decimal` | Floating-point number |
 | `boolean` | `true` / `false` |
-| `date` | Calendar date, sent as a string. CDD does not check the format. |
-| `date_time` | Date and time, sent as a string. CDD does not check the format. |
+| `date` | Calendar date |
+| `date_time` | Date and time |
 | `epoch` | Unix timestamp in milliseconds, sent as a string (for example `"1700000000000"`) |
 | `complex` | Nested object — define child fields in `sub_attributes` |
 

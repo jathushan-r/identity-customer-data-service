@@ -8,8 +8,8 @@ and variables then work.
 | Port | What |
 |---|---|
 | 2345 | Delve, on `127.0.0.1` only, when started with `--debug 2345`. The debugger attaches here. |
-| 8900 | CDD |
-| 8901 | CDD, the sync endpoints that only the Identity Server calls |
+| 8900 | CDD, the public APIs |
+| 8901 | CDD, the sync port that only the Identity Server calls |
 | 9443 | Identity Server and the Console |
 
 ## Prerequisites

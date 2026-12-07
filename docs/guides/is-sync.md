@@ -7,11 +7,11 @@ CDD receives lifecycle events from Identity Server (IS) via a webhook-style HTTP
 ## Endpoint
 
 ```
-POST /t/{org}/cds/api/v1/profiles/sync
+POST /t/<org-handle>/cds/api/v1/profiles/sync
 Authorization: Basic <admin credentials>
 ```
 
-With a `sync.addr`, as in the pack, CDD serves this endpoint on the sync port (`8901`) only, and answers `404` on the public port (`8900`). See [Installing CDD on-premises](on-prem-installation.md#switching-cdd-on-in-the-identity-server).
+The endpoint is served on the sync port (`sync.addr`, 8901 in the pack) only. The public port answers `404` for it.
 
 All events use the same endpoint. The `event` field in the request body determines how CDD handles the payload.
 
