@@ -1,0 +1,173 @@
+# -------------------------------------------------------------------------------------
+#
+# Copyright (c) 2026, Choreo Labs LLC. (https://choreolabs.com).
+#
+# Choreo Labs licenses this file to you under the Apache License,
+# Version 2.0 (the "License"); you may not use this file except
+# in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+#
+# --------------------------------------------------------------------------------------
+
+# Releases a sample app on its own, apart from the CDD packs.
+#
+# A sample has its own version, the one in its package.json; change it in a pull
+# request before releasing. The release is tagged <sample>-v<version>, outside the
+# v<semver> tags of CDD releases, which the release and deployment workflows look
+# for. It is never marked as the latest release, so the latest stays a CDD release.
+
+name: Sample Release Builder
+
+on:
+  workflow_dispatch:
+    inputs:
+      sample:
+        description: 'Sample to release'
+        required: true
+        type: choice
+        options:
+          - wayfinder-sample
+      branch:
+        description: 'Branch to release from'
+        required: false
+        type: string
+        default: 'main'
+      prerelease:
+        description: 'Mark as pre-release. Untick for a release.'
+        required: false
+        type: boolean
+        default: true
+      dry_run:
+        description: 'Build and check the zip only, without a tag or a release'
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  release-sample:
+    runs-on: ubuntu-latest
+    env:
+      SAMPLE: ${{ inputs.sample }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch || 'main' }}
+          fetch-depth: 0
+
+      - name: ⚙️ Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 🧩 Determine the release version
+        id: version
+        run: |
+          VERSION=$(node -p "require('./samples/apps/$SAMPLE/package.json').version")
+
+          if ! [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9a-zA-Z.-]+)?$ ]]; then
+            echo "❌ Version '$VERSION' in samples/apps/$SAMPLE/package.json does not follow X.Y.Z[-PRERELEASE]"
+            exit 1
+          fi
+
+          TAG="$SAMPLE-v$VERSION"
+          # The tag is the release identity, so refuse to release one twice.
+          if git rev-parse "$TAG" >/dev/null 2>&1; then
+            echo "❌ $TAG already exists. Change the version in samples/apps/$SAMPLE/package.json"
+            exit 1
+          fi
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "✅ Releasing $SAMPLE $VERSION as $TAG"
+
+      # A sample that does not install and build is not released.
+      - name: Build
+        working-directory: samples/apps/${{ inputs.sample }}
+        run: |
+          npm ci
+          npm run build
+
+      - name: 📦 Package the sample
+        id: package
+        run: |
+          ZIP=$(distribution/package-sample.sh "$SAMPLE" target/dist "$GITHUB_REPOSITORY" "${{ steps.version.outputs.tag }}")
+          echo "zip=$(basename "$ZIP")" >> "$GITHUB_OUTPUT"
+          {
+            echo "### ${{ steps.version.outputs.tag }}"
+            echo
+            echo "| File | SHA-256 |"
+            echo "|---|---|"
+            echo "| \`$(basename "$ZIP")\` | \`$(cut -d' ' -f1 "$ZIP.sha256")\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.version.outputs.tag }}
+          path: target/dist/*
+          if-no-files-found: error
+
+      - name: 🏷️ Create git tag
+        if: ${{ !inputs.dry_run }}
+        run: |
+          TAG="${{ steps.version.outputs.tag }}"
+          git config user.name "wso2-iam-bot"
+          git config user.email "wso2-iam-bot@users.noreply.github.com"
+          git tag -a "$TAG" -m "Release $TAG"
+          git push origin "$TAG"
+          echo "✅ Tagged $TAG"
+
+      # The notes and the release name describe the Wayfinder sample, the only sample
+      # offered. Make them follow the input when another sample is added.
+      - name: 📝 Write the release notes
+        if: ${{ !inputs.dry_run }}
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+          ZIP: ${{ steps.package.outputs.zip }}
+        run: |
+          cat > target/release-notes.md <<EOF
+          The Wayfinder sample $VERSION: a travel site that shows how Customer Data Directory (CDD) builds a customer profile and unifies a guest profile with the visitor's account at sign-in.
+
+          ## Prerequisites
+
+          - Node.js 22.12 or later
+          - WSO2 Identity Server 7.3.0 and CDD, connected, with CDD enabled for your organization
+
+          ## Get started
+
+          Download \`$ZIP\`, extract it, and follow \`README.md\` in the extracted folder. The source is also at [\`samples/apps/$SAMPLE\`](https://github.com/$GITHUB_REPOSITORY/tree/$TAG/samples/apps/$SAMPLE).
+
+          Each zip is published with a \`.sha256\` and \`.md5\` beside it.
+          EOF
+
+      - name: Create GitHub Release
+        if: ${{ !inputs.dry_run }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: "Wayfinder sample v${{ steps.version.outputs.version }}"
+          prerelease: ${{ inputs.prerelease }}
+          make_latest: false
+          body_path: target/release-notes.md
+          generate_release_notes: false
+          files: |
+            target/dist/*.zip
+            target/dist/*.sha256
+            target/dist/*.md5
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
