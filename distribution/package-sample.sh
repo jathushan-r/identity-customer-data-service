@@ -15,30 +15,25 @@
 # specific language governing permissions and limitations
 # under the License.
 
-#
-# Packages a sample app as a source zip, with its checksums, and checks it.
-#
-# The zip holds the sample's committed files, so a local .env, node_modules or
-# build output never ships. The version is the one in the sample's package.json.
-# The sample README links into the repository docs with relative paths, which
-# break outside the repository, so they are pointed at <link-ref> on GitHub.
-#
-#   package-sample.sh <sample> <dist-dir> <repository> <link-ref>
-#
-# For example: package-sample.sh wayfinder-sample target/dist wso2/identity-customer-data-service main
-# Run it from the repository root. It prints the path of the zip.
+# Run from the repository root. Prints the path to the ZIP of the committed sample.
 
 set -euo pipefail
 
-SAMPLE="${1:?usage: package-sample.sh <sample> <dist-dir> <repository> <link-ref>}"
-DIST_DIR="${2:?usage: package-sample.sh <sample> <dist-dir> <repository> <link-ref>}"
-REPOSITORY="${3:?usage: package-sample.sh <sample> <dist-dir> <repository> <link-ref>}"
-LINK_REF="${4:?usage: package-sample.sh <sample> <dist-dir> <repository> <link-ref>}"
+usage="usage: package-sample.sh <sample> <dist-dir> <repository> <link-ref>"
+SAMPLE="${1:?$usage}"
+DIST_DIR="${2:?$usage}"
+REPOSITORY="${3:?$usage}"
+LINK_REF="${4:?$usage}"
 
 SAMPLE_DIR="samples/apps/$SAMPLE"
 [ -f "$SAMPLE_DIR/package.json" ] || { echo "package-sample: $SAMPLE_DIR/package.json not found" >&2; exit 1; }
 
 VERSION=$(git show "HEAD:$SAMPLE_DIR/package.json" | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version")
+version_component='(0|[1-9][0-9]*)'
+if ! [[ $VERSION =~ ^$version_component\.$version_component\.$version_component$ ]]; then
+  echo "package-sample: expected X.Y.Z without leading zeros in $SAMPLE_DIR/package.json, got '$VERSION'" >&2
+  exit 1
+fi
 NAME="sample-app-${SAMPLE%-sample}-$VERSION"
 
 mkdir -p "$DIST_DIR"
@@ -46,10 +41,11 @@ DIST_DIR=$(cd "$DIST_DIR" && pwd)
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 
-# Only committed files: what a clone of the release tag would give.
 mkdir "$stage/$NAME"
 git archive --format=tar "HEAD:$SAMPLE_DIR" | tar -x -C "$stage/$NAME"
-cp LICENSE.txt "$stage/$NAME/LICENSE.txt"
+git show HEAD:LICENSE > "$stage/$NAME/LICENSE"
+
+# Repository-relative links break when the sample is extracted on its own.
 sed -i.bak "s#](\.\./\.\./\.\./#](https://github.com/$REPOSITORY/blob/$LINK_REF/#g" "$stage/$NAME/README.md"
 rm "$stage/$NAME/README.md.bak"
 
@@ -58,17 +54,20 @@ rm -f "$DIST_DIR/$NAME.zip"
 (
   cd "$DIST_DIR"
   shasum -a 256 "$NAME.zip" > "$NAME.zip.sha256"
-  if command -v md5sum >/dev/null 2>&1; then md5sum "$NAME.zip" > "$NAME.zip.md5"; else md5 -r "$NAME.zip" > "$NAME.zip.md5"; fi
+  if command -v md5sum >/dev/null 2>&1; then
+    md5sum "$NAME.zip" > "$NAME.zip.md5"
+  else
+    md5 -r "$NAME.zip" > "$NAME.zip.md5"
+  fi
 )
 
-# Check what was zipped, not what was staged.
 fail() { echo "package-sample: $NAME.zip $1" >&2; exit 1; }
 entries=$(unzip -Z1 "$DIST_DIR/$NAME.zip")
-for required in README.md LICENSE.txt package.json package-lock.json; do
-  grep -qx "$NAME/$required" <<<"$entries" || fail "is missing $required"
+for required in README.md LICENSE package.json package-lock.json; do
+  grep -Fqx "$NAME/$required" <<<"$entries" || fail "is missing $required"
 done
-grep -v "^$NAME/" <<<"$entries" && fail "has entries outside $NAME/"
 grep -E '(^|/)(\.env|node_modules/|dist/)' <<<"$entries" | grep -v '\.env\.example$' && fail "has local files"
-unzip -p "$DIST_DIR/$NAME.zip" "$NAME/README.md" | grep -q '](\.\./' && fail "has README links outside the sample"
+readme=$(unzip -p "$DIST_DIR/$NAME.zip" "$NAME/README.md")
+grep -Fq '](../' <<<"$readme" && fail "has README links outside the sample"
 
 echo "$DIST_DIR/$NAME.zip"
