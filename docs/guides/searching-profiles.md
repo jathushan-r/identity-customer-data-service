@@ -51,7 +51,8 @@ SQL Server and Oracle it depends on the database collation.
 
 Repeat `filter`, or join conditions with ` and `, to require several at once.
 
-`eq` is case sensitive. On PostgreSQL, `co` and `sw` ignore case.
+With `fuzzyFilter` (see below), `filter` also accepts `ew` (ends with), and an
+unsupported operator is ignored rather than rejected.
 
 You can also filter on `user_id` and `profile_id`, for example `user_id sw jane`.
 
@@ -144,6 +145,8 @@ application listed in the organization's `system_applications` gets full
 profiles. Any other caller gets, for each profile, only its own application
 data and the attributes that profile has consented to share. Pass
 `consentCategoryId` as on a single fetch. A condition only selects a profile by
-a value the caller could read on it, so a page can hold fewer profiles than
+a value the caller could read on it. For a `filter` search this is applied before
+paging, so pages and cursors hold only profiles the caller may read. A
+`fuzzyFilter` search, which has no cursors, can return fewer profiles than
 `page_size`. See [Consent](../concepts/consent.md#profile-listing) and
 [Profiles](../concepts/profiles.md#application-data).

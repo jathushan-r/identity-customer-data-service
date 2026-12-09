@@ -32,6 +32,10 @@ identifier, and **one application never sees another's**.
 own entry. The caller is the application the access token was issued to,
 identified as `application_identifier_type` in `deployment.yaml` says — the
 Identity Server application ID (`app_id`, the default) or its OAuth client ID.
+Unless the caller is listed in `system_applications`, that entry is also filtered
+by consent: an attribute is returned only when a requested `consentCategoryId`
+covers it and the profile has consented. See
+[Consent](consent.md#consent-scoped-profile-fetch).
 
 An application can write its own application data only after an
 `application_data` attribute is defined for it in the schema: defining the

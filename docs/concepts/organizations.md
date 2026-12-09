@@ -31,7 +31,7 @@ CDD keeps its own copy of the tree, built from the Identity Server:
 
 | How | What it does |
 |---|---|
-| `POST /organizations/sync` | Copies the whole tree. Only the primary organization can start it; it runs in the background |
+| `POST /organizations/sync` | Copies the whole tree. Only the primary organization can start it; it runs in the background, and a second request while it runs gets a 409 |
 | `GET /organizations/sync-status` | `NOT_SYNCED`, `SYNCING`, `SYNCED` or `FAILED`, with when the last sync started and finished |
 | `POST /organizations/event-sync` | The Identity Server reports `ORG_CREATED`, `ORG_UPDATED` and `ORG_DELETED` as they happen. Events that arrive before the first sync are ignored. CDD serves this endpoint only on the sync port |
 
@@ -66,7 +66,9 @@ POST /organizations/access-policies
 
 A sub-organization can use CDD when its primary organization has CDD enabled
 **and** the access policy reaches it. Change the selection with `PUT` on the
-policy; a second `POST` is refused with a 409.
+policy; a second `POST` is refused with a 409 (`CDS-17008`). `PUT` cannot change
+`child_orgs.mode`: to switch between `selected` and `all`, `DELETE` the policy
+and `POST` a new one. Sub-organizations lose access between the two calls.
 
 `child_orgs` is the same shape everywhere in CDD — access policies and sharing
 policies alike:

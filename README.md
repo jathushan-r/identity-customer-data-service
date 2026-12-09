@@ -1,5 +1,5 @@
 # identity-customer-data-service
-Lightweight, extensible Customer Data Server built to power personalized experiences through unified user profiles and behavior insights.
+Lightweight, extensible Customer Data Directory (CDD) built to power personalized experiences through unified user profiles and behavior insights.
 
 # ⚡ Quickstart
 
@@ -38,46 +38,34 @@ Lightweight, extensible Customer Data Server built to power personalized experie
       ```
       Add `DB_PASSWORD` or `BROKER_PASSWORD` only with an external database or a message broker.
 
-4. Create Application that you want to use to access these APIs from
-    - Register applications you want to integrate with the CDD.
-    - Subscribe to required APIs from **API Resources** section:
-        - Profiles
-        - Profile Schema
-        - Unification Rules
-        - Consent Management
+4. Create an application to call the APIs from
+    - Register an M2M application for your backend. Use a separate M2M application for
+      administration (profile attributes, unification rules, consent categories, settings), and
+      don't give those scopes to the application your customer-facing backend uses.
+    - Under **API Authorization**, authorize the API resources you need:
+
+      | API resource | Scopes |
+      |---|---|
+      | Customer Data Service profile management API | `internal_cds_profile_view`, `internal_cds_profile_create`, `internal_cds_profile_update`, `internal_cds_profile_delete`, `internal_cds_profile_link`, `internal_cds_profile_consent_view`, `internal_cds_profile_consent_update` |
+      | Customer Data Service profile schema attribute management API | `internal_cds_profile_schema_view`, `internal_cds_profile_schema_create`, `internal_cds_profile_schema_update`, `internal_cds_profile_schema_delete`, `internal_cds_profile_schema_share_view`, `internal_cds_profile_schema_share_update` |
+      | Customer Data Service profile unification rule management API | `internal_cds_unification_rule_view`, `internal_cds_unification_rule_create`, `internal_cds_unification_rule_update`, `internal_cds_unification_rule_delete`, `internal_cds_unification_rule_share_view`, `internal_cds_unification_rule_share_update` |
+      | Customer Data Service config management API | `internal_cds_admin_config_view`, `internal_cds_admin_config_update` |
+      | Customer Data Service identity resolution API | `internal_cds_identity_resolution_view`, `internal_cds_identity_resolution_update` |
+      | Customer Data Service consent category management API | `internal_cds_consent_category_view`, `internal_cds_consent_category_create`, `internal_cds_consent_category_update`, `internal_cds_consent_category_delete` |
+      | Customer Data Service organization management API | `internal_cds_organization_view`, `internal_cds_organization_update` |
+
+      In a child organization, each operation needs the matching `internal_org_cds_*` scope,
+      held by the API resources whose names end with **(organization)**. A child organization
+      can read, but not change, settings, profile attributes and unification rules. See
+      [Organizations](docs/concepts/organizations.md).
     - Under **Protocol**, set the access token type to **JWT** and add `iam-cds` to the
-      **Audience**. CDD accepts only JWT access tokens with `iam-cds` in their audience from
-      applications.
+      **Audience**. CDD accepts only JWT access tokens issued for the organization with
+      `iam-cds` in their audience; only the Console calls it with an opaque token.
 
-5. Obtain token against the application
-    - Include required scopes for your use case.
-    - required_scopes:
-        - profile:create: "internal_cds_profile_create"
-        - profile:update: "internal_cds_profile_update"
-        - profile:view: "internal_cds_profile_view"
-        - profile:delete: "internal_cds_profile_delete"
-        - profile:link: "internal_cds_profile_link"
-
-        - profile_consent:view: "internal_cds_profile_consent_view"
-        - profile_consent:update: "internal_cds_profile_consent_update"
-
-        - unification_rules:view: "internal_cds_unification_rule_view"
-        - unification_rules:create: "internal_cds_unification_rule_create"
-        - unification_rules:update: "internal_cds_unification_rule_update"
-        - unification_rules:delete: "internal_cds_unification_rule_delete"
-
-        - profile_schema:view: "internal_cds_profile_schema_view"
-        - profile_schema:create: "internal_cds_profile_schema_create"
-        - profile_schema:update: "internal_cds_profile_schema_update"
-        - profile_schema:delete: "internal_cds_profile_schema_delete"
-
-        - consent_category:view: "internal_cds_consent_category_view"
-        - consent_category:create: "internal_cds_consent_category_create"
-        - consent_category:update: "internal_cds_consent_category_update"
-        - consent_category:delete: "internal_cds_consent_category_delete"
-
-        - identity_resolution:view: "internal_cds_identity_resolution_view"
-        - identity_resolution:update: "internal_cds_identity_resolution_update"
+5. Obtain a token for the application
+    - Request the scopes your use case needs.
+    - A token that is not such a JWT gets a 401 (`CDS-10002`). A valid token without the scope
+      an operation needs gets a 403 (`CDS-10003`).
 
 🎯 Include only the scopes you need in your token request.
 
@@ -231,7 +219,7 @@ datasource:
 the same names as `datasource.postgres`.
 
 Two behaviors differ from PostgreSQL. The schema uses a binary collation, so
-matching is case-sensitive everywhere, including the `co`, `sw` and `ew` filters. And
+matching is case-sensitive everywhere, including the `co` and `sw` filters. And
 `blocking_keys` is not partitioned, because MySQL does not allow a foreign key on a
 partitioned table.
 

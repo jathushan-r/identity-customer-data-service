@@ -113,7 +113,7 @@ Every org has a built-in consent category called **Identity Data** that is autom
 **Properties of mandatory categories:**
 
 - Always included in consent filtering — no `profile_consents` record is required (and none is stored)
-- Cannot be deleted or updated via the API (`403 Forbidden`)
+- Cannot be deleted or updated via the API (`403`, `CDS-14006`)
 - Cannot have consent revoked per profile (`403 Forbidden`)
 - Visible via `GET /consent-categories` with `"is_mandatory": true`
 
@@ -184,7 +184,9 @@ PUT /t/acme/cds/api/v1/profiles/p-001/consents
 ]
 ```
 
-This deletes every consent record of the profile and stores the records in the request. A category that the organization does not define, or a mandatory category, is rejected.
+This deletes every consent record of the profile and stores the records in the request. A category that the organization does not define is rejected with a `400` (`CDS-14001`), and a mandatory category with a `403` (`CDS-14006`).
+
+When a profile is deleted, its consent records are deleted with it. Deleting a consent category deletes every profile's consent records for it.
 
 ---
 
@@ -196,7 +198,10 @@ When fetching a profile, third-party apps always receive a consent-filtered resp
 GET /t/{orgHandle}/cds/api/v1/profiles/{profileId}
 GET /t/{orgHandle}/cds/api/v1/profiles/{profileId}?consentCategoryId=<marketing UUID>
 GET /t/{orgHandle}/cds/api/v1/profiles/{profileId}?consentCategoryId=<marketing UUID>&consentCategoryId=<analytics UUID>
+GET /t/{orgHandle}/cds/api/v1/profiles/{profileId}?consentCategoryId=<marketing UUID>,<analytics UUID>
 ```
+
+Repeat `consentCategoryId` or separate the IDs with commas.
 
 ### Behaviour by caller and consentCategoryId
 
@@ -385,7 +390,15 @@ A `filter` or `fuzzyFilter` condition only selects a profile by a value the call
 | `application_data.<app>.<key>` | It matches, `<app>` is the calling app, and the profile has consented to share `<key>`. |
 | `application_data.<key>` | Treated as `application_data.<calling app>.<key>`. |
 
-A profile left out by these rules is dropped from the page, so a page can hold fewer profiles than `page_size` while `next_cursor` still points past it.
+For a `filter` search these rules are applied before paging, so pages and cursors hold only profiles the caller may read. A `fuzzyFilter` search, which has no cursors, can return fewer profiles than `page_size`.
+
+---
+
+## Consent and merged profiles
+
+Consent records stay with the profile they were recorded on. When two profiles merge, their consent records are not moved or combined.
+
+Reading a profile that has merged into another returns the data of the profile it merged into, filtered by the consent records of the profile ID that was read. Record consent on the profile ID that the application reads.
 
 ---
 

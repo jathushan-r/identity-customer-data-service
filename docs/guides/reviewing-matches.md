@@ -53,6 +53,24 @@ disagreeing, or a single weak or common value carrying the match. With
 
 A sub-organization uses its primary organization's settings.
 
+Changing these settings, or a rule, can turn a pair that went to review into
+an automatic merge:
+
+- `manual_review_threshold` is also the score a rule must reach to count as
+  agreeing. Raise it, and a rule that agreed before may stop agreeing; the next
+  agreeing rule in priority order then sets the score, which can be higher. For
+  example, a fuzzy name rule scoring 0.80 stops agreeing when the threshold
+  moves from 0.75 to 0.85, and a lower-priority email rule scoring 1.00 then
+  decides.
+- With `deterministic_match_decisive` on, switching a rule from `fuzzy` to
+  `deterministic` lets it merge the pair outright, so a pair held back by a
+  different date of birth merges.
+
+Resolve pending tasks before turning `auto_merge_enabled` back on. When a
+profile in a pending task merges with another profile, the task is cancelled
+and the pair is evaluated again with the current settings, so with automatic
+merging on it can merge without review.
+
 ---
 
 ## Listing the queue
@@ -120,7 +138,8 @@ A rejection is a statement about identity, so the pair does not come back
 because something unrelated on either profile changed. It returns to the queue
 only when the evidence is genuinely stronger than what the administrator
 rejected — a clearly higher similarity, or a rule agreeing that did not agree
-before — and the task then carries the reason `REJECTION_RECONSIDERED`. See
+before — and the task then carries the reason `REJECTION_RECONSIDERED`. Such a
+pair is always reviewed, never merged automatically. See
 [Rejections](../concepts/unification-rules.md#rejections).
 
 ### Tasks that resolve themselves
