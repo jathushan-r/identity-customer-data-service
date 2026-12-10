@@ -14,7 +14,7 @@
 # specific language governing permissions and limitations
 # under the License.
 
-name: Sample Release Builder
+name: App Samples Release Builder
 
 on:
   workflow_dispatch:
@@ -63,7 +63,7 @@ jobs:
         run: |
           version=$(git show HEAD:samples/apps/wayfinder-sample/package.json | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version")
           tag="wayfinder-sample-v$version"
-          zip=$(distribution/package-sample.sh wayfinder-sample target/dist "$GITHUB_REPOSITORY" "$tag")
+          zip=$(distribution/package-app-sample.sh wayfinder-sample target/dist "$GITHUB_REPOSITORY" "$tag")
           {
             echo "version=$version"
             echo "tag=$tag"

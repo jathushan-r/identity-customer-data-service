@@ -19,19 +19,19 @@
 
 set -euo pipefail
 
-usage="usage: package-sample.sh <sample> <dist-dir> <repository> <link-ref>"
+usage="usage: package-app-sample.sh <sample> <dist-dir> <repository> <link-ref>"
 SAMPLE="${1:?$usage}"
 DIST_DIR="${2:?$usage}"
 REPOSITORY="${3:?$usage}"
 LINK_REF="${4:?$usage}"
 
 SAMPLE_DIR="samples/apps/$SAMPLE"
-[ -f "$SAMPLE_DIR/package.json" ] || { echo "package-sample: $SAMPLE_DIR/package.json not found" >&2; exit 1; }
+[ -f "$SAMPLE_DIR/package.json" ] || { echo "package-app-sample: $SAMPLE_DIR/package.json not found" >&2; exit 1; }
 
 VERSION=$(git show "HEAD:$SAMPLE_DIR/package.json" | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version")
 version_component='(0|[1-9][0-9]*)'
 if ! [[ $VERSION =~ ^$version_component\.$version_component\.$version_component$ ]]; then
-  echo "package-sample: expected X.Y.Z without leading zeros in $SAMPLE_DIR/package.json, got '$VERSION'" >&2
+  echo "package-app-sample: expected X.Y.Z without leading zeros in $SAMPLE_DIR/package.json, got '$VERSION'" >&2
   exit 1
 fi
 NAME="sample-app-${SAMPLE%-sample}-$VERSION"
@@ -61,7 +61,7 @@ rm -f "$DIST_DIR/$NAME.zip"
   fi
 )
 
-fail() { echo "package-sample: $NAME.zip $1" >&2; exit 1; }
+fail() { echo "package-app-sample: $NAME.zip $1" >&2; exit 1; }
 entries=$(unzip -Z1 "$DIST_DIR/$NAME.zip")
 for required in README.md LICENSE package.json package-lock.json; do
   grep -Fqx "$NAME/$required" <<<"$entries" || fail "is missing $required"
