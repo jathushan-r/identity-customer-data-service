@@ -67,7 +67,7 @@ async function main() {
   for (const [key, [idKey, secretKey]] of Object.entries(ENV_KEYS)) {
     const recorded = state[key];
     if (!recorded?.created) {
-      if (APP_NAMES[key]) note(`"${APP_NAMES[key]}": not created by setup, left alone.`);
+      if (APP_NAMES[key] && (await admin.findApp(APP_NAMES[key]))) note(`"${APP_NAMES[key]}": not created by setup, left alone.`);
       continue;
     }
     const path = `/api/server/v1/applications/${recorded.id}`;
