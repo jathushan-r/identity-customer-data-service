@@ -263,7 +263,9 @@ export async function withTemporaryApp(ctx, scopes, fn) {
   const existing = await admin.findApp(APP_NAMES.setup);
   if (existing) {
     if (state.setupApp?.id !== existing.id) throw new Error(`"${APP_NAMES.setup}" exists but was not created by setup. Delete it in the Console, then try again.`);
-    await admin.deleteApp(existing.id);
+    // Stops here if the old application is still there, so its record is kept for the next run.
+    const removed = await admin.deleteApp(existing.id);
+    if (removed.status !== 404) admin.must(removed, `Removing the previous "${APP_NAMES.setup}"`);
   }
   let id;
   try {

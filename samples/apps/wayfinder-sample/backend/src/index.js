@@ -86,6 +86,8 @@ app.use(SESSION_PATHS, (req, res, next) => {
   const cookie = (req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith(`${SESSION_COOKIE}=`));
   if (!cookie) return next();
   withLock(`session:${cookie}`, () => new Promise((resolve) => {
+    // A request whose client left while it waited has already closed, so it would never release the lock.
+    if (res.destroyed) return resolve();
     res.once('finish', resolve);
     res.once('close', resolve);
     next();

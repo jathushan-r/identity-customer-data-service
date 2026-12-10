@@ -189,8 +189,9 @@ export function createProfileService({ cdd, getCategoryId, onAccountReady }) {
           const found = await cdd.findByUser(null, session.user.sub);
           if (!found.length && !session.guest) {
             session.permanentId = await newAccountProfile(session).catch((err) => {
-              // CDD rejected the request, so retrying will not help. Otherwise the next request tries again.
-              if (err instanceof CddError && err.status >= 400 && err.status < 500) session.unify = 'error';
+              // CDD rejected the request, so retrying will not help. Otherwise the next request tries again, and
+              // a profile deleted before it was linked is replaced.
+              if (err instanceof CddError && err.status >= 400 && err.status < 500 && err.code !== PROFILE_NOT_FOUND) session.unify = 'error';
               throw err;
             });
           } else {
