@@ -97,6 +97,7 @@ jobs:
         with:
           artifact-ids: ${{ needs.build.outputs.artifact-id }}
           path: target/dist
+          merge-multiple: true
 
       - name: Ensure release tag
         env:
