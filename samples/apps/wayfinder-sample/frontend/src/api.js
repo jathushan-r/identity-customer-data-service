@@ -33,6 +33,7 @@ export function createApiClient(sessionPath) {
       headers: { ...(body !== undefined && { 'Content-Type': 'application/json' }), ...(method !== 'GET' && { 'X-CSRF-Token': csrfToken }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
+    // A 403 can mean the session, and with it the CSRF token, has changed. Get a new token and retry once.
     if (res.status === 403 && method !== 'GET' && retry) {
       await request('GET', sessionPath);
       return request(method, path, body, false);

@@ -94,9 +94,9 @@ function Task({ task, canDecide, onDecided }) {
   );
 }
 
-/** The review queue. Reviewer roles in the Identity Server decide who can view it and who can decide. */
+/** The review queue. Identity Server roles control who can view tasks and who can resolve them. */
 export default function AdminPage() {
-  const [state, setState] = useState('loading'); // loading | unavailable | setup | signedOut | ready
+  const [state, setState] = useState('loading'); // loading | unavailable | signedOut | ready
   const [tasks, setTasks] = useState([]);
   const [canDecide, setCanDecide] = useState(false);
   const [message, setMessage] = useState('');
@@ -112,7 +112,6 @@ export default function AdminPage() {
       setState('ready');
     } catch (err) {
       if (err.status === 404) { setMessage(err.message); return setState('unavailable'); }
-      if (err.status === 503) { setMessage(err.message); return setState('setup'); }
       if (err.status === 401) return setState('signedOut');
       setMessage(err.message);
       setState('ready');
@@ -143,7 +142,6 @@ export default function AdminPage() {
         )}
       </header>
       <p className="review-intro">Pairs of profiles that Customer Data Directory found similar, but not similar enough to merge on its own. For reviewers only.</p>
-      {state === 'setup' && <p className="review-error" role="alert">{message}</p>}
       {state === 'signedOut' && (
         <>
           {params.get('error') === 'denied' && <p className="review-error" role="alert">That account has no review role. Ask an administrator to assign it "Review administrator" or "Review viewer" in the Identity Server Console.</p>}

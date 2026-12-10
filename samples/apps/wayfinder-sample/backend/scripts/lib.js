@@ -33,6 +33,7 @@ export const APP_NAMES = {
   review: 'Wayfinder sample - review queue',
 };
 
+// The connector path segments are base64 for "User Onboarding" and "self-sign-up".
 export const SELF_SIGN_UP = '/api/server/v1/identity-governance/VXNlciBPbmJvYXJkaW5n/connectors/c2VsZi1zaWduLXVw';
 export const EMAIL_PROPERTY = 'identity_attributes.emailaddress';
 
@@ -41,7 +42,6 @@ export const SCHEMA_ATTRIBUTES = [
   { attribute_name: `traits.${TRAITS.saved}`, display_name: 'Saved destinations', value_type: 'string', multi_valued: true, merge_strategy: 'combine' },
   { attribute_name: `traits.${TRAITS.explored}`, display_name: 'Explored destinations', value_type: 'string', multi_valued: true, merge_strategy: 'combine' },
   { attribute_name: `traits.${TRAITS.cabin}`, display_name: 'Preferred cabin', value_type: 'string', multi_valued: false, merge_strategy: 'overwrite' },
-  { attribute_name: `traits.${TRAITS.score}`, display_name: 'Engagement score', value_type: 'integer', multi_valued: false, merge_strategy: 'overwrite' },
 ];
 export const NEWSLETTER_ATTRIBUTE = { attribute_name: `traits.${TRAITS.email}`, display_name: 'Newsletter email', value_type: 'string', multi_valued: false, merge_strategy: 'overwrite' };
 
@@ -65,8 +65,8 @@ export function fail(message) {
   process.exit(1);
 }
 
-/** Fills only the empty keys of .env, creating it from .env.example if needed. */
-export function mergeEnvFile(values) {
+/** Writes `values` to .env, created from .env.example if missing. Keeps set values, except keys in `overwrite`. */
+export function mergeEnvFile(values, overwrite = []) {
   const fresh = !existsSync(ENV_FILE);
   const lines = readFileSync(fresh ? `${ROOT}.env.example` : ENV_FILE, 'utf8').split('\n');
   const applied = [];
@@ -75,7 +75,7 @@ export function mergeEnvFile(values) {
   for (const [i, line] of lines.entries()) {
     const m = /^([A-Z_]+)=(.*)$/.exec(line);
     if (!m || !remaining.has(m[1])) continue;
-    if (fresh || m[2].trim() === '') {
+    if (fresh || m[2].trim() === '' || (overwrite.includes(m[1]) && m[2] !== remaining.get(m[1]))) {
       lines[i] = `${m[1]}=${remaining.get(m[1])}`;
       applied.push(m[1]);
     } else if (m[2] !== remaining.get(m[1])) {
@@ -87,6 +87,7 @@ export function mergeEnvFile(values) {
     lines.push(`${k}=${v}`);
     applied.push(k);
   }
+  // The mode option applies only when the file is created.
   writeFileSync(ENV_FILE, lines.join('\n'), { mode: 0o600 });
   chmodSync(ENV_FILE, 0o600);
   return { applied, left };
@@ -103,6 +104,7 @@ export function blankEnvValues(expected) {
     return `${m[1]}=`;
   });
   writeFileSync(ENV_FILE, lines.join('\n'), { mode: 0o600 });
+  chmodSync(ENV_FILE, 0o600);
   return blanked;
 }
 
@@ -202,6 +204,7 @@ export async function createAccessApp(ctx, name, description, scopes, onCreated)
   onCreated(id);
   const oidc = await admin.oidc(id);
   oidc.accessToken = { ...oidc.accessToken, type: 'JWT' };
+  // The Identity Server applies this audience list to JWT access tokens too.
   oidc.idToken = { ...oidc.idToken, audience: [...new Set([...(oidc.idToken?.audience || []), 'iam-cds'])] };
   delete oidc.clientSecret;
   delete oidc.state;

@@ -18,12 +18,18 @@
 
 import * as client from 'openid-client';
 
+const SIGN_IN_TIMEOUT = 10 * 60 * 1000;
+
 /** OpenID Connect sign-in with the Identity Server: authorization code flow with PKCE, state and nonce. */
 export function createAuth(cfg, { oidc = cfg.oidc, redirectPath = '/callback', forceLogin = false, scopes = [] } = {}) {
   let discovered;
+  // Sign-ins in progress, by session ID. They are kept out of the session because a request that started earlier
+  // can save its older copy of the session after sign-in starts, which would remove them.
+  const pending = new Map();
   const redirectUri = `${cfg.appBaseUrl}${redirectPath}`;
 
   async function configuration() {
+    // The issuer of the Identity Server is its token endpoint.
     discovered ??= client
       .discovery(new URL(`${cfg.isBaseUrl}/oauth2/token`), oidc.clientId, undefined, client.ClientSecretPost(oidc.clientSecret))
       .catch((err) => {
@@ -39,7 +45,11 @@ export function createAuth(cfg, { oidc = cfg.oidc, redirectPath = '/callback', f
       const codeVerifier = client.randomPKCECodeVerifier();
       const state = client.randomState();
       const nonce = client.randomNonce();
-      session.oidc = { codeVerifier, state, nonce };
+      const now = Date.now();
+      for (const [id, p] of pending) if (p.expires < now) pending.delete(id);
+      pending.set(session.id, { codeVerifier, state, nonce, expires: now + SIGN_IN_TIMEOUT });
+      // A change makes the session save, so a first visit still gets the cookie that the callback needs.
+      session.signingIn = true;
       return client.buildAuthorizationUrl(config, {
         redirect_uri: redirectUri,
         scope: ['openid', 'profile', 'email', ...scopes].join(' '),
@@ -53,14 +63,15 @@ export function createAuth(cfg, { oidc = cfg.oidc, redirectPath = '/callback', f
 
     /** The user identifier comes only from the validated ID token. */
     async complete(session, requestUrl) {
-      const pending = session.oidc;
-      delete session.oidc;
-      if (!pending) throw new Error('No sign-in in progress');
+      const started = pending.get(session.id);
+      pending.delete(session.id);
+      delete session.signingIn;
+      if (!started || started.expires < Date.now()) throw new Error('No sign-in in progress');
       const config = await configuration();
       const tokens = await client.authorizationCodeGrant(config, new URL(requestUrl), {
-        pkceCodeVerifier: pending.codeVerifier,
-        expectedState: pending.state,
-        expectedNonce: pending.nonce,
+        pkceCodeVerifier: started.codeVerifier,
+        expectedState: started.state,
+        expectedNonce: started.nonce,
         idTokenExpected: true,
       });
       const claims = tokens.claims();

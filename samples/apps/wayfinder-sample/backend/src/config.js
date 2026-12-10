@@ -52,7 +52,14 @@ export function loadConfig(env = process.env) {
     if (!value) problems.push(`${name} is required`);
     return value;
   };
-  const optional = (name) => (env[name] || '').trim();
+  const flag = (env.FUZZY_MATCHING || '').trim().toLowerCase();
+  if (!['', 'true', 'false'].includes(flag)) problems.push('FUZZY_MATCHING must be true or false');
+  const fuzzyMatching = flag === 'true';
+  const reviewSetting = (name) => {
+    const value = (env[name] || '').trim();
+    if (fuzzyMatching && !value) problems.push(`${name} is required when FUZZY_MATCHING is true. Run "npm run setup -- --fuzzy-matching".`);
+    return value;
+  };
 
   const appBaseUrl = url('APP_BASE_URL');
   const isBaseUrl = url('IS_BASE_URL');
@@ -60,10 +67,9 @@ export function loadConfig(env = process.env) {
   const oidc = { clientId: required('OIDC_CLIENT_ID'), clientSecret: required('OIDC_CLIENT_SECRET') };
   const cdd = { baseUrl: cddBaseUrl, clientId: required('CDD_CLIENT_ID'), clientSecret: required('CDD_CLIENT_SECRET') };
   const review = {
-    oidc: { clientId: optional('ADMIN_OIDC_CLIENT_ID'), clientSecret: optional('ADMIN_OIDC_CLIENT_SECRET') },
-    cdd: { baseUrl: cddBaseUrl, clientId: optional('REVIEW_CLIENT_ID'), clientSecret: optional('REVIEW_CLIENT_SECRET') },
+    oidc: { clientId: reviewSetting('ADMIN_OIDC_CLIENT_ID'), clientSecret: reviewSetting('ADMIN_OIDC_CLIENT_SECRET') },
+    cdd: { baseUrl: cddBaseUrl, clientId: reviewSetting('REVIEW_CLIENT_ID'), clientSecret: reviewSetting('REVIEW_CLIENT_SECRET') },
   };
-  review.configured = Boolean(review.oidc.clientId && review.oidc.clientSecret && review.cdd.clientId && review.cdd.clientSecret);
 
   if (problems.length) throw new ConfigError(`Invalid configuration:\n - ${problems.join('\n - ')}`);
 
@@ -81,6 +87,8 @@ export function loadConfig(env = process.env) {
     sessionSecret: randomBytes(32).toString('hex'),
     secureCookies,
     local,
+    fuzzyMatching,
+    // Typed addresses are unverified and can merge into real accounts, so matching runs only on a local setup.
     emailMatching: local && isLocal(cddBaseUrl),
   };
 }

@@ -30,7 +30,7 @@ export function DestinationPage() {
   const recorded = useRef(null);
   const [open, setOpen] = useState(false);
 
-  // Opening a destination is the activity that gets remembered (once per visit to the page).
+  // Record each destination view once: `track` changes after every update and would run this effect again.
   useEffect(() => {
     if (!destination || !remembers || recorded.current === id) return;
     recorded.current = id;

@@ -164,9 +164,9 @@ app.get('/callback', async (req, res) => {
   try {
     const user = await auth.complete(req.session, new URL(req.originalUrl, cfg.appBaseUrl));
     // A new session ID at sign-in prevents session fixation. The guest's state is carried over.
-    const { guest, consent, trace, carried, linkedGuests, newsletter: newsletterState } = req.session;
+    const { guest, consent, trace, carried, carriedCabin, linkedGuests, newsletter: newsletterState } = req.session;
     await regenerate(req);
-    Object.assign(req.session, { guest, consent, trace, carried, linkedGuests, newsletter: newsletterState, user });
+    Object.assign(req.session, { guest, consent, trace, carried, carriedCabin, linkedGuests, newsletter: newsletterState, user });
     traceFor(req.session).note('Signed in');
     await profiles.startUnify(req.session);
     await save(req);

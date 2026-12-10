@@ -33,7 +33,6 @@ export const TRAITS = {
   saved: 'saved_destinations',
   explored: 'explored_destinations',
   cabin: 'preferred_cabin',
-  score: 'engagement_score',
   email: 'email_subscription',
 };
 
@@ -160,8 +159,8 @@ export function createCddClient(isBaseUrl, { baseUrl, clientId, clientSecret }, 
         return request(log, 'PUT', `${profilePath(id)}/consents`, { body, action });
       });
     },
-    link: (log, profileId, userId) =>
-      request(log, 'POST', '/profiles/link', { body: { profile_id: profileId, user_id: userId }, action: 'Link guest profile to user' }),
+    link: (log, profileId, userId, action = 'Link guest profile to user') =>
+      request(log, 'POST', '/profiles/link', { body: { profile_id: profileId, user_id: userId }, action }),
     async findByUser(log, userId) {
       const data = await request(log, 'GET', '/profiles', { query: { filter: `user_id eq ${userId}` }, action: 'Find the profile of the user' });
       return list(data, 'profiles').filter((p) => p.user_id === userId);

@@ -42,15 +42,16 @@ function Welcome() {
   }, [params, setNotice, setParams]);
 
   if (!arrived || dismissed || !me?.signedIn) return null;
-  const { saved, cabin } = me.trips;
+  const { saved } = me.trips;
+  const cabin = me.carriedCabin === me.trips.cabin ? me.carriedCabin : null;
   let message;
   if (me.unify === 'pending') message = 'Bringing your trips over…';
   else if (me.unify === 'error') message = 'You are signed in. Your guest trips could not be brought over this time.';
   else if (me.carried.length || cabin) {
     const parts = [];
     if (me.carried.length) parts.push(`${me.carried.length} saved ${me.carried.length === 1 ? 'trip' : 'trips'}`);
-    if (cabin) parts.push(`your ${CABIN_LABELS[cabin]} preference`);
-    message = `${parts.join(' and ')} ${parts.length > 1 || me.carried.length !== 1 ? 'are' : 'is'} now on your account.`;
+    if (cabin) parts.push(`${parts.length ? 'your' : 'Your'} ${CABIN_LABELS[cabin]} preference`);
+    message = `${parts.join(' and ')} ${parts.length > 1 || me.carried.length > 1 ? 'are' : 'is'} now on your account.`;
   } else message = saved.length ? 'Your trips are on your account.' : 'You are signed in.';
   return (
     <div className="welcome-banner" role="status">

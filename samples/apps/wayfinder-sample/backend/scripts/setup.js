@@ -16,8 +16,9 @@
  * under the License.
  */
 
-// Prepares the Identity Server and CDD for the sample. Safe to run again: it reuses what exists, never changes
-// what it did not create, and fills only empty values in .env.
+// Prepares the Identity Server and CDD for the sample. Safe to run again: it reuses what exists and changes only
+// what it created, apart from the role assignment and self-registration settings it reports. In .env it fills
+// empty values and sets FUZZY_MATCHING.
 import { CddError, REVIEW_SCOPES, RUNTIME_SCOPES } from '../src/cdd.js';
 import { CATEGORIES } from '../src/config.js';
 import { PERMISSIONS, REVIEW_API, ROLES } from '../src/review.js';
@@ -29,6 +30,7 @@ import {
 const RULE_NAME = 'Wayfinder sample: email';
 const ENABLE_SELF_SIGNUP = process.argv.includes('--enable-self-signup');
 const requestedReviewer = (process.argv.find((a) => a.startsWith('--admin-user=')) || '').slice('--admin-user='.length).trim();
+const FUZZY_MATCHING = process.argv.includes('--fuzzy-matching') || Boolean(requestedReviewer);
 
 const ctx = createContext('setup');
 const { admin, state, appBaseUrl, isBaseUrl, cddBaseUrl } = ctx;
@@ -112,7 +114,7 @@ function describeCddError(err) {
 
 const CONSENT_SPECS = [
   { stateKey: 'category', name: CATEGORIES.personalization, purpose: 'personalization', attributes: SCHEMA_ATTRIBUTES, coverage: SCHEMA_ATTRIBUTES.map((a) => a.attribute_name) },
-  // CDD accepts only the purposes profiling, personalization and destination.
+  // CDD accepts only the purposes profiling, personalization and destination, so the newsletter uses destination.
   { stateKey: 'newsletterCategory', name: CATEGORIES.newsletter, purpose: 'destination', attributes: [NEWSLETTER_ATTRIBUTE], coverage: [EMAIL_PROPERTY, NEWSLETTER_ATTRIBUTE.attribute_name] },
 ];
 
@@ -259,6 +261,7 @@ async function ensureReviewQueue() {
   step('Review roles');
   const administratorRole = await ensureRole('administrator', adminWebId);
   await ensureRole('viewer', adminWebId);
+  // The setup user gets the role only when setup created it.
   if (requestedReviewer || state.roles?.administrator?.id === administratorRole) await assignRole(administratorRole, requestedReviewer || ctx.env.IS_ADMIN_USERNAME);
   else note(`! Nobody has a review role yet. Assign "${ROLES.administrator.name}" or "${ROLES.viewer.name}" in the Console, or run: npm run setup -- --admin-user=<username>`);
 
@@ -276,6 +279,7 @@ async function checkSelfSignUp() {
     note('  Turn it on in the Console (Login & Registration > Self Registration), or run: npm run setup -- --enable-self-signup');
     return;
   }
+  // New accounts can sign in at once, without email confirmation.
   const wanted = { 'SelfRegistration.Enable': 'true', 'SelfRegistration.LockOnCreation': 'false', 'SelfRegistration.SendConfirmationOnCreation': 'false' };
   const changes = Object.entries(wanted).filter(([k, v]) => have[k] !== v);
   state.selfSignup = { previous: Object.fromEntries(changes.map(([k]) => [k, have[k]])) };
@@ -298,13 +302,16 @@ async function main() {
   await withTemporaryApp(ctx, SETUP_SCOPES, async (cdd) => {
     await ensureAttributes(cdd);
     for (const spec of CONSENT_SPECS) await ensureCategory(cdd, spec);
-    await ensureEmailRule(cdd);
+    if (FUZZY_MATCHING) await ensureEmailRule(cdd);
   });
-  await ensureReviewQueue();
+  if (FUZZY_MATCHING) await ensureReviewQueue();
   await checkSelfSignUp();
 
   step('Local configuration (backend/.env)');
-  const result = mergeEnvFile({ APP_BASE_URL: appBaseUrl, IS_BASE_URL: isBaseUrl, CDD_BASE_URL: cddBaseUrl, ...credentials });
+  const result = mergeEnvFile(
+    { APP_BASE_URL: appBaseUrl, IS_BASE_URL: isBaseUrl, CDD_BASE_URL: cddBaseUrl, ...credentials, ...(FUZZY_MATCHING && { FUZZY_MATCHING: 'true' }) },
+    ['FUZZY_MATCHING'],
+  );
   note(result.applied.length ? `Wrote ${result.applied.join(', ')}.` : 'Nothing to write: .env is already complete.');
   if (result.left.length) note(`Left unchanged (already set to a different value): ${result.left.join(', ')}`);
   console.log('\n✓ Done. Start the sample with: npm run dev');

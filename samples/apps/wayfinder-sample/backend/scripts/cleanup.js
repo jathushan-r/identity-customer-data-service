@@ -80,6 +80,7 @@ for (const [key, [idKey, secretKey]] of Object.entries(ENV_KEYS)) {
   delete state[key];
   ctx.save();
 }
+if (blankEnvValues({ FUZZY_MATCHING: 'true' }).length) note('Emptied FUZZY_MATCHING in .env.');
 
 // After the applications, so none is still authorized for it.
 if (state.reviewApi?.created) {

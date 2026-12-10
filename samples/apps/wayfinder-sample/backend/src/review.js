@@ -41,7 +41,7 @@ export const ROLES = {
 };
 const ALL_PERMISSIONS = Object.values(PERMISSIONS).map((p) => p.name);
 
-/** Identity attributes only, never traits. */
+/** Returns identity attributes only. Reviewers compare who the profiles belong to, not what the visitors did. */
 function summarize(profile) {
   if (!profile) return null;
   const ia = profile.identity_attributes || {};
@@ -84,12 +84,12 @@ export function createReviewQueue(cfg, { requireCsrf }) {
 
   const notFound = (res) => res.status(404).json({ message: 'Not found' });
   router.use(PATHS, (req, res, next) => {
+    if (!cfg.fuzzyMatching) return res.status(404).json({ message: 'The review queue is turned off. To turn it on, see the README.' });
     if (!cfg.local || !LOOPBACK.has(req.socket.remoteAddress)) {
       return res.status(404).json({ message: 'The review queue is available only on the computer running the app, at a localhost address.' });
     }
     const fromOrigin = req.get('origin');
     if (fromOrigin && fromOrigin !== origin) return res.status(403).json({ message: 'Request rejected' });
-    if (!review.configured) return res.status(503).json({ message: 'Review sign-in is not configured. Run "npm run setup", then restart.' });
     next();
   });
   router.use(PATHS, session({

@@ -16,7 +16,7 @@
  * under the License.
  */
 
-/* Styles for the parts of the sample that are not in the Wayfinder original. Colours and shapes follow wayfinder.css. */
+/* Styles added by this sample. Colors and shapes follow wayfinder.css. */
 
 h1, h2, h3, p { margin-top: 0; }
 .app-shell { display: flex; flex-direction: column; container-type: inline-size; }
@@ -209,7 +209,7 @@ code { padding: 1px 5px; background: #eef2f7; border-radius: 4px; font-size: 0.9
 .itinerary-toggle { margin-top: 1.25rem; }
 .itinerary { margin: 1rem 0 0; padding-left: 1.25rem; display: grid; gap: .4rem; }
 
-/* Scoring tab of the developer view */
+/* Rule table of the review queue */
 .dev-table { width: 100%; border-collapse: collapse; font-size: .8rem; }
 .dev-table th, .dev-table td { text-align: left; padding: .3rem .4rem; border-bottom: 1px solid var(--dev-line, rgba(255,255,255,.12)); }
 

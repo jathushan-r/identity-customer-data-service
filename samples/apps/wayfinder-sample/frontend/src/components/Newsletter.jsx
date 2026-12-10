@@ -58,7 +58,7 @@ export function Newsletter() {
           ) : (
             <label className="search-field">
               <Mail size={18} />
-              <input type="email" required placeholder="you@example.org" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Email address" autoComplete="email" />
+              <input type="email" required placeholder="Your email address" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Email address" autoComplete="email" />
             </label>
           )}
           <button className="primary-small" type="submit" disabled={busy}>Subscribe</button>

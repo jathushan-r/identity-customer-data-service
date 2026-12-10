@@ -19,9 +19,9 @@
 import { ExternalLink, RotateCcw, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
-import { useCatalog, useSession } from '../session.jsx';
+import { useSession } from '../session.jsx';
 
-const TABS = ['Activity', 'Profile', 'Scoring', 'Matching', 'Session'];
+const TABS = ['Activity', 'Profile', 'Matching', 'Session'];
 const POLL_MS = 2000;
 
 const Json = ({ value }) =>
@@ -110,39 +110,6 @@ function ProfileTab({ state }) {
   );
 }
 
-function ScoringTab({ state }) {
-  const { destinationById } = useCatalog();
-  const { scoring } = state;
-  if (!scoring) return <p className="dev-empty">Scoring needs a profile and personalization on. Accept personalization, then view, explore and save destinations.</p>;
-  const name = (id) => destinationById(id)?.name || id;
-  return (
-    <div className="dev-scroll">
-      <dl className="dev-kv">
-        <dt>Score</dt><dd><strong>{scoring.derived}</strong></dd>
-        <dt>Stored in CDD</dt><dd>{scoring.stored ?? 'not yet'} <span className="dev-muted">(traits.engagement_score)</span></dd>
-      </dl>
-      <p className="dev-hint">
-        Each destination counts once per interaction: viewed +{scoring.points.viewed}, itinerary opened +{scoring.points.explored}, saved +{scoring.points.saved}.
-      </p>
-      <h3 className="dev-h">By destination</h3>
-      {scoring.items.length === 0 ? <p className="dev-empty">No interactions yet.</p> : (
-        <table className="dev-table">
-          <thead><tr><th>Destination</th><th>Viewed</th><th>Explored</th><th>Saved</th><th>Points</th></tr></thead>
-          <tbody>
-            {scoring.items.map((i) => (
-              <tr key={i.id}><td>{name(i.id)}</td><td>{i.viewed ? '✓' : ''}</td><td>{i.explored ? '✓' : ''}</td><td>{i.saved ? '✓' : ''}</td><td>{i.points}</td></tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      <h3 className="dev-h">Recommendations</h3>
-      <ul className="dev-links">
-        {scoring.recommendations.map((r) => <li key={r.id}><span>{name(r.id)}</span><span className="dev-muted">{r.reason}</span></li>)}
-      </ul>
-    </div>
-  );
-}
-
 const MATCHING_UNAVAILABLE = {
   'signed-in': 'Email matching runs for guests only. Sign out to try it.',
   'not-local': 'Email matching is available when the app and CDD run on localhost.',
@@ -170,10 +137,11 @@ function MatchingTab({ state, onSubmitted }) {
     <div className="dev-scroll">
       <p className="dev-hint">
         Send an email address to CDD identity resolution. It goes to a new, separate profile that this session never uses,
-        so try an address that is equal or similar to one of an existing account. Use a test environment.
+        so try an address that is equal or similar to one of an existing account. CDD ignores placeholder domains such
+        as example.org when matching. Use a test environment.
       </p>
       <form className="dev-form" onSubmit={submit}>
-        <input type="email" required placeholder="you@example.org" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Email address to match" />
+        <input type="email" required placeholder="Email address" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Email address to match" />
         <button type="submit" className="dev-button dev-button--accent" disabled={busy}>Submit for matching</button>
       </form>
       {result && <p className="dev-hint" role="status">{result}</p>}
@@ -243,14 +211,13 @@ export function DevPanel({ onClose }) {
         </span>
       </header>
       <nav className="dev-tabs">
-        {TABS.map((t) => (
+        {TABS.filter((t) => t !== 'Matching' || state?.matching).map((t) => (
           <button key={t} type="button" className={`dev-tab${tab === t ? ' dev-tab--active' : ''}`} onClick={() => setTab(t)}>{t}</button>
         ))}
       </nav>
       {error && <p className="dev-error">{error}</p>}
       {state && tab === 'Activity' && <ActivityTab trace={state.trace} onClear={clearLog} />}
       {state && tab === 'Profile' && <ProfileTab state={state} />}
-      {state && tab === 'Scoring' && <ScoringTab state={state} />}
       {state && tab === 'Matching' && <MatchingTab state={state} onSubmitted={load} />}
       {state && tab === 'Session' && <SessionTab state={state} onReset={reset} />}
     </aside>
