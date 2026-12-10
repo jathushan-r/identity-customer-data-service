@@ -20,11 +20,11 @@
 // what it created, apart from the role assignment and self-registration settings it reports. In .env it fills
 // empty values and sets FUZZY_MATCHING.
 import { CddError, REVIEW_SCOPES, RUNTIME_SCOPES } from '../src/cdd.js';
-import { CATEGORIES } from '../src/config.js';
+import { CATEGORIES, isLocal } from '../src/config.js';
 import { PERMISSIONS, REVIEW_API, ROLES } from '../src/review.js';
 import {
   APP_NAMES, EMAIL_PROPERTY, NEWSLETTER_ATTRIBUTE, SCHEMA_ATTRIBUTES, SELF_SIGN_UP, SETUP_SCOPES,
-  createAccessApp, createContext, fail, mergeEnvFile, note, step, withTemporaryApp,
+  configureAccessApp, createAccessApp, createContext, fail, mergeEnvFile, note, step, withTemporaryApp,
 } from './lib.js';
 
 const RULE_NAME = 'Wayfinder sample: email';
@@ -77,10 +77,18 @@ async function ensureWebApp({ name, key, description, callbacks, env, roleAudien
   }
   const oidc = await admin.oidc(app.id);
   [credentials[env[0]], credentials[env[1]]] = [oidc.clientId, oidc.clientSecret];
+  recordClientId(key, app.id, oidc.clientId);
   for (const url of callbacks) {
     if (!(oidc.callbackURLs || []).some((u) => u === url || u.includes(escapeRegex(url)))) note(`! Add ${url} to the application's authorized redirect URLs in the Console.`);
   }
   return app.id;
+}
+
+/** Records the client ID that setup writes to .env, so cleanup can empty it even after the application is gone. */
+function recordClientId(key, appId, clientId) {
+  if (state[key]?.id !== appId || state[key].clientId === clientId) return;
+  state[key].clientId = clientId;
+  ctx.save();
 }
 
 async function ensureAccessApp(name, scopes, key) {
@@ -91,8 +99,16 @@ async function ensureAccessApp(name, scopes, key) {
       state[key] = { id, name, created: true };
       ctx.save();
     });
+    recordClientId(key, made.id, made.oidc.clientId);
     note(`Created "${name}".`);
     return made.oidc;
+  }
+  if (state[key]?.id === app.id) {
+    // Setup created it, so finish its configuration in case an earlier run stopped partway.
+    const oidc = await configureAccessApp(ctx, app.id, name, scopes);
+    recordClientId(key, app.id, oidc.clientId);
+    note(`"${name}" already exists: checked its configuration.`);
+    return oidc;
   }
   note(`"${name}" already exists: reusing it, not changing it.`);
   const oidc = await admin.oidc(app.id);
@@ -289,6 +305,10 @@ async function checkSelfSignUp() {
 }
 
 async function main() {
+  // The rule applies to every profile in the organization, and the app turns matching on only for a local setup.
+  if (FUZZY_MATCHING && !(isLocal(appBaseUrl) && isLocal(cddBaseUrl))) {
+    fail('Fuzzy matching is only for a local test setup: APP_BASE_URL and CDD_BASE_URL must point to localhost. Nothing was changed.');
+  }
   console.log(`Setting up against ${isBaseUrl} and ${cddBaseUrl}`);
   await ensureWebApp({
     name: APP_NAMES.web,

@@ -93,6 +93,17 @@ export function mergeEnvFile(values, overwrite = []) {
   return { applied, left };
 }
 
+/** Empties a client ID and secret in .env when the ID is still the one setup wrote. */
+export function blankCredentials(idKey, secretKey, clientId) {
+  if (!clientId || !existsSync(ENV_FILE)) return [];
+  const lines = readFileSync(ENV_FILE, 'utf8').split('\n');
+  if (!lines.includes(`${idKey}=${clientId}`)) return [];
+  const keys = [idKey, secretKey];
+  writeFileSync(ENV_FILE, lines.map((line) => (keys.some((k) => line.startsWith(`${k}=`)) ? `${line.split('=')[0]}=` : line)).join('\n'), { mode: 0o600 });
+  chmodSync(ENV_FILE, 0o600);
+  return keys;
+}
+
 /** Empties .env values that still equal the given ones (credentials of an application that was just removed). */
 export function blankEnvValues(expected) {
   if (!existsSync(ENV_FILE)) return [];
@@ -121,7 +132,7 @@ function createAdminClient(isBaseUrl, username, password) {
       });
     } catch (err) {
       const untrusted = /SELF_SIGNED|UNABLE_TO_VERIFY|CERT/.test(`${err.cause?.code}`);
-      fail(`Cannot reach the Identity Server at ${isBaseUrl}.${untrusted ? ' Its certificate is not trusted: export NODE_EXTRA_CA_CERTS (see the README).' : ''}`);
+      throw new Error(`Cannot reach the Identity Server at ${isBaseUrl}.${untrusted ? ' Its certificate is not trusted: export NODE_EXTRA_CA_CERTS (see the README).' : ''}`);
     }
     const text = await res.text();
     let data = null;
@@ -132,8 +143,9 @@ function createAdminClient(isBaseUrl, username, password) {
     }
     return { status: res.status, data, location: res.headers.get('location') || '' };
   }
+  // Throws instead of exiting, so a caller can still remove what it created.
   const must = (r, what) => {
-    if (r.status >= 300) fail(`${what} failed (${r.status}${r.data?.description ? `: ${r.data.description}` : ''})`);
+    if (r.status >= 300) throw new Error(`${what} failed (${r.status}${r.data?.description ? `: ${r.data.description}` : ''})`);
     return r;
   };
 
@@ -152,8 +164,11 @@ function createAdminClient(isBaseUrl, username, password) {
       const r = must(await call('GET', `/api/server/v1/applications/${appId}/authorized-apis`), 'Reading authorized APIs');
       return new Set((r.data || []).flatMap((a) => (a.authorizedScopes || []).map((s) => s.name)));
     },
-    /** Authorizes CDD scopes, grouped by the API resource that owns each one. */
+    /** Authorizes CDD scopes, grouped by the API resource that owns each one. Skips scopes already authorized. */
     async authorize(appId, scopes) {
+      const have = await this.authorizedScopes(appId);
+      scopes = scopes.filter((s) => !have.has(s));
+      if (!scopes.length) return;
       const resources = must(await call('GET', '/api/server/v1/api-resources?limit=200'), 'Listing API resources').data?.apiResources || [];
       const owners = {};
       for (const resource of resources.filter((a) => a.identifier.startsWith('/cds/api/v1/'))) {
@@ -162,10 +177,12 @@ function createAdminClient(isBaseUrl, username, password) {
       }
       const byResource = {};
       for (const s of scopes) {
-        if (!owners[s]) fail(`The scope ${s} is not registered in the Identity Server. Is Customer Data Directory enabled?`);
+        if (!owners[s]) throw new Error(`The scope ${s} is not registered in the Identity Server. Is Customer Data Directory enabled?`);
         (byResource[owners[s]] ??= []).push(s);
       }
+      const authorized = new Set((must(await call('GET', `/api/server/v1/applications/${appId}/authorized-apis`), 'Reading authorized APIs').data || []).map((a) => a.id));
       for (const [id, list] of Object.entries(byResource)) {
+        if (authorized.has(id)) throw new Error(`Some scopes of an API resource are not authorized: ${list.join(', ')}. Authorize them in the Console.`);
         must(await call('POST', `/api/server/v1/applications/${appId}/authorized-apis`, { id, policyIdentifier: 'RBAC', scopes: list }), 'Authorizing CDD scopes');
       }
     },
@@ -202,15 +219,23 @@ export async function createAccessApp(ctx, name, description, scopes, onCreated)
   }), `Creating "${name}"`);
   const id = r.location.split('/').pop();
   onCreated(id);
+  return { id, oidc: await configureAccessApp(ctx, id, name, scopes) };
+}
+
+/** Gives an application JWT access tokens with the iam-cds audience and the scopes. Safe to run again. */
+export async function configureAccessApp(ctx, id, name, scopes) {
+  const { admin } = ctx;
   const oidc = await admin.oidc(id);
-  oidc.accessToken = { ...oidc.accessToken, type: 'JWT' };
-  // The Identity Server applies this audience list to JWT access tokens too.
-  oidc.idToken = { ...oidc.idToken, audience: [...new Set([...(oidc.idToken?.audience || []), 'iam-cds'])] };
-  delete oidc.clientSecret;
-  delete oidc.state;
-  admin.must(await admin.call('PUT', `/api/server/v1/applications/${id}/inbound-protocols/oidc`, oidc), `Configuring "${name}"`);
+  if (oidc.accessToken?.type !== 'JWT' || !(oidc.idToken?.audience || []).includes('iam-cds')) {
+    oidc.accessToken = { ...oidc.accessToken, type: 'JWT' };
+    // The Identity Server applies this audience list to JWT access tokens too.
+    oidc.idToken = { ...oidc.idToken, audience: [...new Set([...(oidc.idToken?.audience || []), 'iam-cds'])] };
+    delete oidc.clientSecret;
+    delete oidc.state;
+    admin.must(await admin.call('PUT', `/api/server/v1/applications/${id}/inbound-protocols/oidc`, oidc), `Configuring "${name}"`);
+  }
   await admin.authorize(id, scopes);
-  return { id, oidc: await admin.oidc(id) };
+  return admin.oidc(id);
 }
 
 function createSetupClient(ctx, { clientId, clientSecret }, scopes) {
@@ -240,14 +265,17 @@ export async function withTemporaryApp(ctx, scopes, fn) {
     if (state.setupApp?.id !== existing.id) throw new Error(`"${APP_NAMES.setup}" exists but was not created by setup. Delete it in the Console, then try again.`);
     await admin.deleteApp(existing.id);
   }
-  const app = await createAccessApp(ctx, APP_NAMES.setup, 'Temporary application for the Wayfinder sample scripts.', scopes, (id) => {
-    state.setupApp = { id, name: APP_NAMES.setup, created: true };
-    ctx.save();
-  });
+  let id;
   try {
+    const app = await createAccessApp(ctx, APP_NAMES.setup, 'Temporary application for the Wayfinder sample scripts.', scopes, (created) => {
+      id = created;
+      state.setupApp = { id, name: APP_NAMES.setup, created: true };
+      ctx.save();
+    });
     return await fn(createSetupClient(ctx, app.oidc, scopes));
   } finally {
-    const removed = await admin.deleteApp(app.id);
+    // Also runs when provisioning failed after the application was created.
+    const removed = id ? await admin.deleteApp(id) : { status: 404 };
     if (removed.status < 300 || removed.status === 404) {
       delete state.setupApp;
       ctx.save();

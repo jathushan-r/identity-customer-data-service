@@ -90,8 +90,16 @@ export function createProfileService({ cdd, getCategoryId, onAccountReady }) {
       const [existing] = await cdd.findByUser(null, session.user.sub);
       if (existing) return existing.profile_id;
       const log = logFor(session);
-      const { profile_id: id } = await cdd.createGuestProfile(log, 'Create the account profile');
-      await cdd.link(log, id, session.user.sub, 'Link the account profile to the user');
+      // Kept until linked, so a retry links the same profile instead of creating another.
+      session.accountProfileId ??= (await cdd.createGuestProfile(log, 'Create the account profile')).profile_id;
+      try {
+        await cdd.link(log, session.accountProfileId, session.user.sub, 'Link the account profile to the user');
+      } catch (err) {
+        if (err instanceof CddError && err.code === PROFILE_NOT_FOUND) delete session.accountProfileId;
+        throw err;
+      }
+      const id = session.accountProfileId;
+      delete session.accountProfileId;
       return id;
     });
   }
@@ -181,7 +189,8 @@ export function createProfileService({ cdd, getCategoryId, onAccountReady }) {
           const found = await cdd.findByUser(null, session.user.sub);
           if (!found.length && !session.guest) {
             session.permanentId = await newAccountProfile(session).catch((err) => {
-              session.unify = 'error';
+              // CDD rejected the request, so retrying will not help. Otherwise the next request tries again.
+              if (err instanceof CddError && err.status >= 400 && err.status < 500) session.unify = 'error';
               throw err;
             });
           } else {

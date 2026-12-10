@@ -30,7 +30,7 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 export const urlSetting = (env, name) => (env[name] || DEFAULT_URLS[name]).trim().replace(/\/+$/, '');
 
-const isLocal = (url) => {
+export const isLocal = (url) => {
   try {
     return LOCAL_HOSTS.has(new URL(url).hostname);
   } catch {

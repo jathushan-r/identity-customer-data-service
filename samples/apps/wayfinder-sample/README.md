@@ -75,7 +75,7 @@ Fuzzy matching must be enabled in CDD (`identity_resolution.fuzzy_matching_enabl
 | As a guest, enter an address similar to an account's address on the **Matching** tab of the developer view. | CDD merges the profiles or raises a review task, depending on the matching rules. CDD ignores placeholder domains such as `example.org` when matching, so use another domain for both addresses. |
 | Select **Review queue** in the developer view and sign in as a reviewer. | Review administrators can merge or keep a pair separate. Review viewers can only read. |
 
-Email matching and the review queue work only when the app and CDD run on localhost. Use a test environment, because email matching can merge real profiles.
+Email matching and the review queue work only when the app and CDD run on localhost, and setup refuses `--fuzzy-matching` otherwise. Use a test environment, because email matching can merge real profiles.
 
 To turn the feature off, set `FUZZY_MATCHING=false` and restart. This hides the feature in the app but leaves the matching rule in CDD, where it still applies. To remove the rule and the review resources, run `npm run cleanup`, then `npm run setup` without the flag. If you set up an earlier version of this sample, do the same to get the default setup.
 

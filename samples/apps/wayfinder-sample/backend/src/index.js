@@ -24,7 +24,7 @@ import express from 'express';
 import session from 'express-session';
 import { createAuth } from './auth.js';
 import { CABINS, CABIN_LABELS, DESTINATIONS } from './catalog.js';
-import { AppError, createCddClient } from './cdd.js';
+import { AppError, createCddClient, withLock } from './cdd.js';
 import { CATEGORIES, ConfigError, loadConfig } from './config.js';
 import { registerDevRoutes, traceFor } from './devtools.js';
 import { createNewsletterService } from './newsletter.js';
@@ -77,8 +77,23 @@ app.use((req, res, next) => {
 // Mounted before the customer session, so the review page never sees a customer session.
 app.use(createReviewQueue(cfg, { requireCsrf }));
 
+const SESSION_PATHS = ['/api', '/login', '/callback', '/logout'];
+
+// express-session saves the whole session when a request ends, so overlapping requests from one browser would
+// overwrite each other's changes. Requests with the same session cookie therefore run one at a time, from
+// before the session loads until after it is saved.
+app.use(SESSION_PATHS, (req, res, next) => {
+  const cookie = (req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith(`${SESSION_COOKIE}=`));
+  if (!cookie) return next();
+  withLock(`session:${cookie}`, () => new Promise((resolve) => {
+    res.once('finish', resolve);
+    res.once('close', resolve);
+    next();
+  }));
+});
+
 app.use(
-  ['/api', '/login', '/callback', '/logout'],
+  SESSION_PATHS,
   session({
     name: SESSION_COOKIE,
     secret: cfg.sessionSecret,
